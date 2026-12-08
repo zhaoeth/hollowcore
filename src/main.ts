@@ -498,7 +498,10 @@ function tick(dt: number, raw: number) {
   audio.listener.z = p.z;
   audio.listener.yaw = topDown ? 0 : p.yaw;
   draw(g);
-  if (hud) hud.device = input.device;
+  if (hud) {
+    hud.device = input.device;
+    hud.padKind = input.padKind;
+  }
   hud?.update(g, dt, !!g.target && g.mode === 'play');
   const sb = input.spellBtns;
   sb.Arc.classList.toggle('wait', g.arcCd > 0);

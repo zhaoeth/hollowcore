@@ -33,6 +33,7 @@ export class Hud {
   private radioT = 0;
   private hitT = 0;
   device: 'mouse' | 'touch' | 'pad' = 'mouse';
+  padKind: 'xbox' | 'ps' = 'xbox';
   onReload: () => void = () => {};
   onGun: (i: number) => void = () => {};
   onPause: () => void = () => {};
@@ -248,7 +249,7 @@ export class Hud {
     el.arNum.textContent = String(Math.ceil(p.armor));
     el.vitals.classList.toggle('low', hpk < 0.3);
     el.dash.classList.toggle('ready', p.dashCd <= 0);
-    const keys = this.device === 'pad' ? ['LB', 'RB', 'B'] : ['Q', 'E', 'F'];
+    const keys = this.device !== 'pad' ? ['Q', 'E', 'F'] : this.padKind === 'ps' ? ['L1', 'R1', '○'] : ['LB', 'RB', 'B'];
     const cds = [Math.max(0, g.arcCd), Math.max(0, g.flareCd), 0];
     const ks = [1 - cds[0] / ARC_CD, 1 - cds[1] / FLARE_CD, g.od];
     this.slots.forEach((s, i) => {

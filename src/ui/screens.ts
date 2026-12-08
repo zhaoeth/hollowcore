@@ -1,3 +1,4 @@
+import { readPad } from '../input/pad';
 import type { ImplantDef } from '../data/defs';
 import { saveSettings, type Settings } from '../input/input';
 
@@ -85,14 +86,18 @@ export class Screens {
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · aim with the mouse · click fire · Shift, Space or right click roll</span>
           <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–9, 0, − or wheel swap guns · Esc pause</span>
-          <span class="kb">GAMEPAD</span><span class="kb">Left stick move · right stick aim · RT fire · A or LT roll · X reload · Y swap</span>
-          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>`
+          <span class="kb">XBOX PAD</span><span class="kb">Left stick move · right stick aim · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
+          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
+          <span class="kb">PS5 PAD</span><span class="kb">Left stick move · right stick aim · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>
+          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause</span>`
       : `<span>TOUCH</span><span>Left thumb: move. Right side: drag to look. FIRE: hold to shoot.</span>
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · mouse look · click fire · Shift or Space roll</span>
           <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–9, 0, − or wheel swap guns · Esc pause</span>
-          <span class="kb">GAMEPAD</span><span class="kb">Sticks move and look · RT fire · A or LT roll · X reload · Y swap</span>
-          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>`;
+          <span class="kb">XBOX PAD</span><span class="kb">Sticks move and look · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
+          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
+          <span class="kb">PS5 PAD</span><span class="kb">Sticks move and look · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>
+          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause</span>`;
     this.add(
       'howto',
       `<div class="screen" id="howto"><h2 class="head">HOW TO PLAY</h2>
@@ -221,14 +226,15 @@ export class Screens {
     let gp: Gamepad | null = null;
     for (const p of pads) if (p && p.connected) gp = p;
     if (!gp) return;
+    const pad = readPad(gp);
     if (!this.current || this.current === 'loading') {
-      this.padPrev = gp.buttons.map((x) => x.pressed);
+      this.padPrev = pad.b.slice();
       return;
     }
-    const b = (i: number) => !!gp!.buttons[i]?.pressed;
+    const b = (i: number) => !!pad.b[i];
     const edge = (i: number) => b(i) && !this.padPrev[i];
-    const ly = gp.axes[1] ?? 0;
-    const lx = gp.axes[0] ?? 0;
+    const ly = pad.a[1] ?? 0;
+    const lx = pad.a[0] ?? 0;
     const up = b(12) || ly < -0.6;
     const down = b(13) || ly > 0.6;
     const left = b(14) || lx < -0.6;
@@ -245,7 +251,7 @@ export class Screens {
     if (edge(0)) this.activate();
     if (edge(1)) this.cancel();
     if (edge(9) && this.current === 'pause') this.onAct('resume');
-    this.padPrev = gp.buttons.map((x) => x.pressed);
+    this.padPrev = pad.b.slice();
   }
 
   private items(): HTMLElement[] {

@@ -1,3 +1,4 @@
+import { readPad, type PadKind } from './pad';
 import { GUN_KEYS, GUN_ORDER, type GunId } from '../data/defs';
 import type { Aim, GameInput } from '../game/game';
 import { abilityIcon, type Ability } from '../ui/art';
@@ -59,6 +60,8 @@ export class Input {
   private tdx = 0;
   private tdy = 0;
   private padPrev: boolean[] = [];
+  /** layout of the last controller used, for button names on screen */
+  padKind: PadKind = 'xbox';
   readonly touchLayer: HTMLDivElement;
   readonly deck: HTMLDivElement;
   upright = false;
@@ -414,17 +417,21 @@ export class Input {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const gp of pads) {
       if (!gp || !gp.connected) continue;
+      const pad = readPad(gp);
       const ax = (i: number) => {
-        const v = gp.axes[i] ?? 0;
+        const v = pad.a[i] ?? 0;
         return Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86;
       };
-      const btn = (i: number) => !!gp.buttons[i]?.pressed;
+      const btn = (i: number) => !!pad.b[i];
       const edge = (i: number) => btn(i) && !this.padPrev[i];
       const lx = ax(0);
       const ly = ax(1);
       const rx = ax(2);
       const ry = ax(3);
-      if (lx || ly || rx || ry || gp.buttons.some((b) => b.pressed)) padUsed = true;
+      if (lx || ly || rx || ry || pad.b.some((b) => b)) {
+        padUsed = true;
+        this.padKind = pad.kind;
+      }
       mx += lx;
       my -= ly;
       if (this.topdown) {
@@ -438,12 +445,13 @@ export class Input {
       if (btn(7)) fire = true;
       if (edge(0) || edge(6) || edge(10)) dash = true;
       if (edge(2)) reload = true;
-      if (edge(3)) cycle = 1;
+      if (edge(3) || edge(15)) cycle = 1;
+      if (edge(14)) cycle = -1;
       if (edge(4)) arc = true;
       if (edge(5)) flare = true;
       if (edge(1)) over = true;
       if (edge(9)) this.onPause();
-      this.padPrev = gp.buttons.map((b) => b.pressed);
+      this.padPrev = pad.b.slice();
       break;
     }
     if (padUsed) {

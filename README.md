@@ -6,7 +6,7 @@ A bullet-hell dungeon shooter for the browser, seen from above and drawn like a 
 
 ## Controls
 
-- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–9, 0 and − (or the wheel) swap guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
+- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–9, 0 and − (or the wheel) swap guns; Xbox and PS5 (DualSense) controllers both work, with D-pad ◀ ▶ to swap guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
 - **Touch** (hold the phone sideways): the left thumb moves, and a second stick on the right aims and fires while it is dragged. ROLL dodges; ARC, FLARE and OD cast. Tap the gun panel to reload, or one of its numbers to swap guns.
 - **Gamepad**: the left stick moves, the right stick aims, RT fires, A or LT rolls, LB casts ARC, RB throws a FLARE, B lets OVERDRIVE go, X reloads, Y swaps guns, Start pauses.
 
