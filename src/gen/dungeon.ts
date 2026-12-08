@@ -1815,10 +1815,27 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
   };
   const nearest = real.filter((r) => r.kind === 'combat' || r.kind === 'hall').sort((p, q) => d(p, startRoom) - d(q, startRoom))[0];
   const supply = real.find((r) => r.kind === 'loot') ?? nearest;
+  const near = real.filter((r) => r.kind === 'combat' || r.kind === 'hall' || r.kind === 'loot').sort((p, q) => d(p, startRoom) - d(q, startRoom));
+  const room = (i: number) => near[Math.min(i, near.length - 1)] ?? supply;
   if (depth === 1) {
     putGun(startRoom, 'wKestrel', (startLift.q % W) + 0.5 + startLift.nx * 2.5, Math.floor(startLift.q / W) + 0.5 + startLift.nz * 2.5);
+    putGun(startRoom, 'wViper');
     putGun(nearest ?? supply, 'wBreaker');
-  } else if (depth === 2 || depth === 3) putGun(supply, 'wLance');
+    putGun(supply ?? room(1), 'wWasp');
+  } else if (depth === 2) {
+    putGun(supply, 'wLance');
+    putGun(room(0), 'wHawk');
+    putGun(room(2), 'wThumper');
+  } else if (depth === 3) {
+    putGun(supply, 'wLance');
+    putGun(room(0), 'wOsprey');
+    putGun(room(2), 'wTempest');
+  } else if (depth === 4) {
+    putGun(supply, 'wComet');
+    putGun(room(1), 'wThumper');
+  } else {
+    putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper'] as PickupKind[]));
+  }
 
   for (const lift of [exitLift, startLift]) {
     const x = ((lift.q % W) + 0.5) * CELL;

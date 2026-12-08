@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { type Actor, reach, setWorldQuat } from '../render/cast';
 import type { FrameView, Renderer } from '../render/renderer';
 import type { Anim, Frame } from '../render/sprites';
-import { GUN_ORDER, type GunId } from '../data/defs';
+import { GUN_MODELS, GUNS, type GunId, type GunModel } from '../data/defs';
 import { type Foe, STRIDE, tierOf } from './foes';
 import type { Game } from './game';
 import { poseExtra } from './pose_extra';
@@ -15,7 +15,7 @@ export const TD_COVER = 1.9;
 export const TD_REACH = 0.62;
 export const TD_SHOT_K = 0.72;
 
-const HOLD: Record<GunId, { r: V3; s: V3; m: V3; port: number; twist: number; pr: V3; pl: V3 }> = {
+const HOLD: Record<GunModel, { r: V3; s: V3; m: V3; port: number; twist: number; pr: V3; pl: V3 }> = {
   hornet: { r: [-0.04, 1.19, 0.36], s: [0.06, -0.035, -0.005], m: [0, 0.0757, 0.2718], port: 0.157, twist: -0.12, pr: [-0.5, -0.85, 0], pl: [0.5, -0.85, 0] },
   kestrel: { r: [-0.09, 1.1, 0.12], s: [0.0438, -0.0535, 0.1645], m: [0, 0.0925, 0.5687], port: 0.369, twist: -0.55, pr: [-0.6, -0.6, -0.5], pl: [0.6, -0.8, 0] },
   breaker: { r: [-0.1, 1.06, 0.08], s: [0.0816, 0.056, 0.266], m: [0, 0.1, 0.56], port: 0.426, twist: -0.55, pr: [-0.6, -0.6, -0.5], pl: [0.7, -0.7, 0] },
@@ -327,7 +327,7 @@ export class TopDown {
   private mvx = 0;
   private mvz = 1;
   private dt = 0;
-  private gun: GunId = 'hornet';
+  private gun: GunModel = 'hornet';
   private low = 0;
   private kickK = 0;
   private lastX = 0;
@@ -459,10 +459,11 @@ export class TopDown {
       a.group.rotation.set(0, (roll >= 0 ? Math.atan2(-p.dashX, -p.dashZ) : p.shownYaw()) + Math.PI, 0);
       a.group.scale.setScalar(this.modelScale);
       a.paint.uniforms.uFlash.value = p.hurtT > 0.8 ? 0.45 : 0;
-      for (const k of GUN_ORDER) a.bone[k]?.scale.setScalar(k === p.gun ? 1 : 0);
+      const shown = GUNS[p.gun].model;
+      for (const k of GUN_MODELS) a.bone[k]?.scale.setScalar(k === shown ? 1 : 0);
       a.group.updateMatrixWorld(true);
       const vp = p.viewPose();
-      this.gun = p.gun;
+      this.gun = shown;
       this.low = vp.set === 'reload' ? 0.6 : vp.dip;
       this.kickK = p.kick;
       if (!p.alive) this.poseFallen(a, g.mode === 'dead' ? g.modeT : 1);
@@ -471,7 +472,7 @@ export class TopDown {
       const G = g.fx.gun;
       G.on = p.alive && !!this.muzzle;
       if (G.on && this.muzzle) {
-        a.bone[p.gun].getWorldQuaternion(_qg);
+        a.bone[shown].getWorldQuaternion(_qg);
         _d.set(0, 0, 1).applyQuaternion(_qg);
         G.x = this.muzzle.x;
         G.y = this.muzzle.y;
@@ -556,7 +557,7 @@ export class TopDown {
   }
 
   muzzleAt(gun: GunId, x: number, z: number, yaw: number, back: number, out: { x: number; y: number; z: number }) {
-    const h = HOLD[gun];
+    const h = HOLD[GUNS[gun].model];
     const s = this.modelScale;
     const lx = (h.r[0] + h.m[0]) * s;
     const lz = (h.r[2] + h.m[2] - back * h.port) * s;

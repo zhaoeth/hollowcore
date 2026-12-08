@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Rng, hashSeed } from '../core/rng';
-import { DEBRIS, FOES, GUNS, IMPLANTS, type AmmoKind, type GunId, type ImplantDef } from '../data/defs';
+import { DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ImplantDef } from '../data/defs';
 import { FLOORS, isBossFloor, themeFor, type Theme } from '../data/themes';
 import { generateFloor } from '../gen/dungeon';
 import type { GunView, WorldAtlas } from '../render/assets';
@@ -13,7 +13,7 @@ import { C, CELL, type Door, type EnemyKind, type FloorObjective, type FloorPlan
 import { Bullets, BULLET_COLORS, LANE, paced, type Bullet, type BulletSpec, type BulletWorld } from './bullets';
 import { Foe, tierOf, type FoeWorld } from './foes';
 import { Breakage } from './breakage';
-import { CRACKS, CRATER, FIRE, Fx } from './fx';
+import { CRACKS, CRATER, FIRE, Fx, SMOKE } from './fx';
 import { Hazards } from './hazards';
 import { FlowField } from './nav';
 import { EYE, Player, type MoveInput } from './player';
@@ -74,9 +74,18 @@ export const PICK_TEXT: Record<PickupKind, string> = {
   ammoBullets: 'ROUNDS',
   ammoShells: 'SHELLS',
   ammoCells: 'CELLS',
+  ammoGrenades: 'GRENADES',
+  ammoRockets: 'ROCKETS',
   wKestrel: 'KESTREL',
   wBreaker: 'BREAKER',
   wLance: 'LANCE',
+  wViper: 'VIPER',
+  wWasp: 'WASP',
+  wHawk: 'HAWK',
+  wOsprey: 'OSPREY',
+  wTempest: 'TEMPEST',
+  wThumper: 'THUMPER',
+  wComet: 'COMET',
   pRapid: 'RAPID FIRE',
   pSpread: 'SPREAD SHOT',
   pVolt: 'VOLT ROUNDS',
@@ -84,6 +93,30 @@ export const PICK_TEXT: Record<PickupKind, string> = {
   keycard: 'LIFT KEYCARD',
   cache: 'IMPLANT CACHE',
 };
+
+/** Which gun each weapon pickup gives. */
+export const PICK_GUN: Partial<Record<PickupKind, GunId>> = {
+  wKestrel: 'kestrel', wBreaker: 'breaker', wLance: 'lance', wViper: 'viper', wWasp: 'wasp', wHawk: 'hawk',
+  wOsprey: 'osprey', wTempest: 'tempest', wThumper: 'thumper', wComet: 'comet',
+};
+/** Pickups without a 3D model of their own borrow one. */
+const PK_LOOK: Partial<Record<PickupKind, PickupKind>> = {
+  wViper: 'wKestrel', wWasp: 'wKestrel', wHawk: 'wKestrel', wOsprey: 'wLance', wTempest: 'wBreaker',
+  wThumper: 'wBreaker', wComet: 'wLance', ammoGrenades: 'ammoShells', ammoRockets: 'ammoCells',
+};
+
+interface Round {
+  kind: 'grenade' | 'rocket';
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  t: number;
+  r: number;
+  dmg: number;
+}
 
 export const BOOSTS = ['pRapid', 'pSpread', 'pVolt', 'pBlaze'] as const;
 export type BoostKind = (typeof BOOSTS)[number];
@@ -188,12 +221,13 @@ export class Game implements FoeWorld {
   modeT = 0;
   events: GameEvent[] = [];
   views: Partial<Record<GunId, GunView>> = {};
-  sound: (name: string, x?: number, z?: number, vol?: number) => void = () => {};
+  sound: (name: string, x?: number, z?: number, vol?: number, rate?: number) => void = () => {};
   near: (name: string, vol?: number) => void = () => {};
   breakage!: Breakage;
   private timers: { t: number; fn: () => void }[] = [];
   readonly warns: { x: number; z: number; r: number; t: number; life: number; kind: 'strike' | 'fire' }[] = [];
   private quakes: { x: number; z: number; t: number; max: number; dmg: number; hit: boolean; spokes: number[]; next: number[] }[] = [];
+  readonly rounds: Round[] = [];
   readonly flares: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number }[] = [];
   chain = 0;
   chainT = 0;
@@ -281,8 +315,8 @@ export class Game implements FoeWorld {
     return this.td ? this.td.inView(x, z) : true;
   }
 
-  sfx(name: string, x?: number, z?: number, vol = 1) {
-    this.sound(name, x, z, vol);
+  sfx(name: string, x?: number, z?: number, vol = 1, rate = 1) {
+    this.sound(name, x, z, vol, rate);
   }
 
   bullet(x: number, y: number, z: number, a: number, spec: BulletSpec) {
@@ -477,6 +511,7 @@ export class Game implements FoeWorld {
     this.warns.length = 0;
     this.quakes = [];
     this.flares.length = 0;
+    this.rounds.length = 0;
     this.chain = 0;
     this.chainT = 0;
     this.mode = 'play';
@@ -601,7 +636,13 @@ export class Game implements FoeWorld {
       if (!trigger && inp.autoFire && this.target && this.onTarget(this.target)) trigger = true;
       if (!trigger) p.dryClick = false;
       const rolling = p.dashT > 0;
-      if (can && trigger && !rolling) this.tryFire(inp.assist);
+      const spinUp = GUNS[p.gun].spin;
+      if (spinUp) {
+        const want = trigger && !rolling && p.gunState === 'ready' && p.mag[p.gun] > 0;
+        if (want && p.spin < 1) this.sfxGap('spindle_spin', p.x, p.z, 0.55, 0.5);
+        p.spin = clamp(p.spin + (want ? dt / spinUp : -dt / (spinUp * 1.6)), 0, 1);
+      } else p.spin = 0;
+      if (can && trigger && !rolling && (!spinUp || p.spin >= 1 || p.mag[p.gun] <= 0)) this.tryFire(inp.assist);
       if (!rolling) {
         if (inp.arc && this.arcCd <= 0) this.castArc();
         if (inp.flare && this.flareCd <= 0) this.throwFlare();
@@ -822,7 +863,8 @@ export class Game implements FoeWorld {
     p.kick = def.kick;
     p.muzzle = 1;
     this.stats.shots++;
-    this.sfx(def.sound, undefined, undefined, 1);
+    this.sfx(def.sound, undefined, undefined, def.vol ?? 1, def.pitch ?? 1);
+    const look = def.model;
     const dir = { x: 0, y: 0, z: 0 };
     this.aimDir(assist, dir);
     const td = !!this.td;
@@ -840,15 +882,21 @@ export class Game implements FoeWorld {
     const my = mu ? mu.y : EYE - 0.2 + Math.sin(p.pitch) * 0.5;
     const mz = mu ? mu.z : p.z + fz * 0.55 + rz * 0.2;
     if (g === 'lance') this.fx.flash(mx, my, mz, 0.5, 1.6, 1.7, 7, 0.12);
-    else this.fx.flash(mx, my, mz, 1.8, 1.05, 0.45, g === 'breaker' ? 8 : 6, 0.06);
+    else this.fx.flash(mx, my, mz, 1.8, 1.05, 0.45, look === 'breaker' || def.proj || g === 'osprey' ? 8 : 6, 0.06);
     if (td) {
-      this.fx.muzzle(g, this.stats.shots * 0.618);
+      this.fx.muzzle(g === 'osprey' || g === 'comet' ? 'breaker' : look, this.stats.shots * 0.618);
       if (g === 'lance') this.fx.sparks(mx, my, mz, fx, 0, fz, 3, 5, 1.0, [0.6, 1.7, 1.9]);
-      else if (g === 'breaker') this.fx.sparks(mx, my, mz, fx, 0, fz, 5, 7, 1.2);
-      else if (g === 'hornet' || this.stats.shots % 2 === 0) this.fx.sparks(mx, my, mz, fx, 0, fz, g === 'hornet' ? 2 : 1, 5, 0.9);
+      else if (look === 'breaker' || def.proj || g === 'osprey') this.fx.sparks(mx, my, mz, fx, 0, fz, 5, 7, 1.2);
+      else if (look === 'hornet' || this.stats.shots % 2 === 0) this.fx.sparks(mx, my, mz, fx, 0, fz, look === 'hornet' ? 2 : 1, 5, 0.9);
     }
     if (g === 'breaker') this.ejectT = 0.32;
+    else if (g === 'comet') this.fx.puff(SMOKE, mx - fx * 0.9, my, mz - fz * 0.9, { vx: -fx * 2, vz: -fz * 2, vy: 0.6, size: 0.35, grow: 0.6, life: 0.7, buoy: 0.6 });
     else if (g !== 'lance') this.eject(false);
+    if (def.proj) {
+      this.launch(def, mx, my, mz, dir);
+      this.wakeOnShot();
+      return;
+    }
     const dmgK = 1 + 0.18 * p.imp('target');
     let anyHit = false;
     let killed = false;
@@ -883,7 +931,7 @@ export class Game implements FoeWorld {
         dy /= l;
         dz /= l;
       }
-      const res = this.hitscan(p.x, td ? TD_GUN_Y : EYE, p.z, dx, dy, dz, def.damage * dmgK, !!def.pierce, mx, my, mz, def.tracer, g, i);
+      const res = this.hitscan(p.x, td ? TD_GUN_Y : EYE, p.z, dx, dy, dz, def.damage * dmgK, !!def.pierce, mx, my, mz, def.tracer, g === 'osprey' || g === 'breaker' ? g : look, i);
       if (res.hit) anyHit = true;
       if (res.kill) killed = true;
     }
@@ -892,11 +940,45 @@ export class Game implements FoeWorld {
       this.events.push({ type: 'hit', kill: killed });
       this.near(killed ? 'kill_confirm' : 'hit_tick', killed ? 0.9 : 0.8);
     }
+    this.wakeOnShot();
+  }
+
+  /** A shot is loud: foes close by wake up. */
+  private wakeOnShot() {
+    const p = this.player;
     for (const f of this.foes) {
       if (f.awake || !f.alive) continue;
       const d = Math.hypot(f.x - p.x, f.z - p.z);
       if (d < 15 && this.flow.at(f.x, f.z) >= 0 && this.flow.at(f.x, f.z) < 8) f.wake(this, this.alertT > 0 ? true : ((this.alertT = 0.5), false));
     }
+  }
+
+  /** Fire a grenade (lobbed to the aim point) or a rocket (straight and fast). */
+  private launch(def: GunDef, mx: number, my: number, mz: number, dir: { x: number; y: number; z: number }) {
+    const p = this.player;
+    const pr = def.proj!;
+    const dmg = pr.dmg * (1 + 0.18 * p.imp('target'));
+    if (pr.kind === 'rocket') {
+      const sp = pr.speed ?? 22;
+      this.rounds.push({ kind: 'rocket', x: mx, y: my, z: mz, vx: dir.x * sp, vy: this.td ? 0 : dir.y * sp, vz: dir.z * sp, t: 0, r: pr.r, dmg });
+      return;
+    }
+    const hd = Math.hypot(dir.x, dir.z) || 1;
+    let dx = this.td ? this.td.aimX - p.x : (dir.x / hd) * 10;
+    let dz = this.td ? this.td.aimZ - p.z : (dir.z / hd) * 10;
+    let d = Math.hypot(dx, dz);
+    if (d > 14) {
+      dx *= 14 / d;
+      dz *= 14 / d;
+      d = 14;
+    } else if (d < 3) {
+      dx = (dir.x / hd) * 3;
+      dz = (dir.z / hd) * 3;
+      d = 3;
+    }
+    const T = 0.34 + d * 0.022;
+    const g = 16;
+    this.rounds.push({ kind: 'grenade', x: mx, y: my, z: mz, vx: (p.x + dx - mx) / T, vy: (0.15 - my + 0.5 * g * T * T) / T, vz: (p.z + dz - mz) / T, t: 0, r: pr.r, dmg });
   }
 
   private hits: { f: Foe; t: number }[] = [];
@@ -1606,6 +1688,31 @@ export class Game implements FoeWorld {
         this.blast(f.x, 0.35, f.z, { r: 2.1, dmg: 80 * dmgK, burn: 3, burnFoes: true, props: 220, shake: 0.012, sound: 'explode_big' });
       }
     }
+    for (let i = this.rounds.length - 1; i >= 0; i--) {
+      const b = this.rounds[i];
+      if (wdt <= 0) break;
+      b.t += wdt;
+      const rocket = b.kind === 'rocket';
+      if (!rocket) b.vy -= 16 * wdt;
+      const nx = b.x + b.vx * wdt;
+      const ny = b.y + b.vy * wdt;
+      const nz = b.z + b.vz * wdt;
+      let boom = ny <= 0.15 || b.t > (rocket ? 3 : 2.2) || !this.level.free(nx, nz, 0.12);
+      for (const fo of this.foes) if (fo.alive && !fo.hidden && Math.hypot(fo.x - nx, fo.z - nz) < fo.radius + 0.25 && (this.td || Math.abs(ny - fo.cy) < fo.def.half + 0.3)) boom = true;
+      if (!boom) {
+        b.x = nx;
+        b.y = ny;
+        b.z = nz;
+      }
+      if (rocket) {
+        this.fx.puff(FIRE, b.x, b.y, b.z, { size: 0.16, grow: 0.25, life: 0.12, heat: 1, drag: 3 });
+        this.fx.puff(SMOKE, b.x, b.y, b.z, { size: 0.14, grow: 0.5, life: 0.55, buoy: 0.4, drag: 2 });
+      } else this.fx.puff(FIRE, b.x, b.y, b.z, { size: 0.08, grow: 0.2, life: 0.12, heat: 0.8, drag: 3 });
+      if (boom) {
+        this.rounds.splice(i, 1);
+        this.blast(b.x, Math.max(0.35, Math.min(b.y, 1.2)), b.z, { r: b.r, dmg: b.dmg, burn: rocket ? 1.5 : 0, burnFoes: true, props: rocket ? 260 : 200, shake: rocket ? 0.02 : 0.012, sound: 'explode_big' });
+      }
+    }
     for (const f of this.fx.fires) {
       f.tick -= wdt;
       if (f.tick > 0) continue;
@@ -1972,6 +2079,11 @@ export class Game implements FoeWorld {
     this.tryLift(room.id === this.plan.exit.room);
   }
 
+  private usesAmmo(k: AmmoKind) {
+    for (const g of this.player.guns) if (GUNS[g].ammo === k) return true;
+    return false;
+  }
+
   private drops(room: Room) {
     const p = this.player;
     const n = room.kind === 'boss' ? 4 : room.cells.length > 40 ? 3 : 2;
@@ -1981,9 +2093,11 @@ export class Game implements FoeWorld {
         ['healthBig', p.hp < p.maxHp * 0.4 ? 3 : 0.3],
         ['health', p.hp < p.maxHp * 0.8 ? 1.5 : 0.2],
         ['armor', p.armor < 40 ? 1.2 : 0.3],
-        ['ammoBullets', p.guns.has('kestrel') && p.ammo.bullets < 120 ? 1.4 : 0.2],
+        ['ammoBullets', this.usesAmmo('bullets') && p.ammo.bullets < 120 ? 1.4 : 0.2],
         ['ammoShells', p.guns.has('breaker') && p.ammo.shells < 20 ? 1.3 : 0.15],
         ['ammoCells', p.guns.has('lance') && p.ammo.cells < 12 ? 1.2 : 0.1],
+        ['ammoGrenades', p.guns.has('thumper') ? (p.ammo.grenades < 8 ? 1.0 : 0.25) : 0],
+        ['ammoRockets', p.guns.has('comet') ? (p.ammo.rockets < 4 ? 0.9 : 0.2) : 0],
       ];
       kinds.push(this.rng.weighted(need.map((x) => x[0]), need.map((x) => x[1])));
     }
@@ -2065,6 +2179,12 @@ export class Game implements FoeWorld {
         case 'ammoCells':
           took = ammo('cells', 4, GUNS.lance.maxAmmo);
           break;
+        case 'ammoGrenades':
+          took = ammo('grenades', 4, GUNS.thumper.maxAmmo);
+          break;
+        case 'ammoRockets':
+          took = ammo('rockets', 2, GUNS.comet.maxAmmo);
+          break;
         case 'pRapid':
         case 'pSpread':
         case 'pVolt':
@@ -2100,17 +2220,25 @@ export class Game implements FoeWorld {
         }
         case 'wKestrel':
         case 'wBreaker':
-        case 'wLance': {
-          const g = (pk.kind === 'wKestrel' ? 'kestrel' : pk.kind === 'wBreaker' ? 'breaker' : 'lance') as GunId;
+        case 'wLance':
+        case 'wViper':
+        case 'wWasp':
+        case 'wHawk':
+        case 'wOsprey':
+        case 'wTempest':
+        case 'wThumper':
+        case 'wComet': {
+          const g = PICK_GUN[pk.kind]!;
           const def = GUNS[g];
+          const extra = def.ammo === 'bullets' ? Math.max(40, def.mag * 2) : def.mag * 2;
           if (!p.guns.has(g)) {
             p.guns.add(g);
             p.mag[g] = p.magSize(g);
-            p.ammo[def.ammo] = Math.min(def.maxAmmo, p.ammo[def.ammo] + def.mag * 2);
+            if (def.ammo !== 'none') p.ammo[def.ammo] = Math.min(def.maxAmmo, p.ammo[def.ammo] + extra);
             p.selectGun(g);
             took = true;
-            this.events.push({ type: 'banner', title: def.name, tone: 'ok', sub: 'WEAPON ACQUIRED' });
-          } else took = ammo(def.ammo, def.mag * 2, def.maxAmmo);
+            this.events.push({ type: 'banner', title: def.name, tone: 'ok', sub: `${def.type} ACQUIRED · KEY ${GUN_KEYS[GUN_ORDER.indexOf(g)].label}` });
+          } else took = def.ammo !== 'none' && ammo(def.ammo, extra, def.maxAmmo);
           sound = 'pick_weapon';
           break;
         }
@@ -2169,9 +2297,10 @@ export class Game implements FoeWorld {
         this.drawPrize(r, pk);
         continue;
       }
-      if (td && r.cast?.has('pk_' + pk.kind)) {
+      const lookAs = PK_LOOK[pk.kind] ?? pk.kind;
+      if (td && r.cast?.has('pk_' + lookAs)) {
         pk.t += 0.016;
-        const m = r.cast.take('pk_' + pk.kind);
+        const m = r.cast.take('pk_' + lookAs);
         m.group.position.set(pk.x, 0.1 + Math.sin(this.time * 2.2 + pk.t) * 0.05, pk.z);
         m.group.rotation.set(0, this.time * 0.8 + pk.x * 1.3, 0);
         m.group.scale.setScalar(1.15);
@@ -2181,7 +2310,7 @@ export class Game implements FoeWorld {
         r.shadows.add(pk.x, pk.z, 0.42, 0.55);
         continue;
       }
-      const a = A['pick_' + pk.kind];
+      const a = A['pick_' + lookAs];
       if (!a) continue;
       pk.t += 0.016;
       r.sprites.draw({ x: pk.x, y: 0.06 + Math.sin(this.time * 2.2 + pk.t) * 0.04, z: pk.z, frame: a.frames[0], flash: 0.08 + 0.08 * Math.sin(this.time * 4 + pk.t) });
@@ -2202,6 +2331,10 @@ export class Game implements FoeWorld {
     const lc = r.camera.position;
     for (const f of this.flares) {
       r.lines.add(lc, f.x, f.y, f.z, f.x - f.vx * 0.035, f.y - f.vy * 0.035, f.z - f.vz * 0.035, 3.2, 1.5, 1.15, 0.6, 1);
+    }
+    for (const b of this.rounds) {
+      if (b.kind === 'rocket') r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.03, b.y - b.vy * 0.03, b.z - b.vz * 0.03, 3.4, 2.2, 1.2, 0.9, 1);
+      else r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.025, b.y - b.vy * 0.025, b.z - b.vz * 0.025, 1.4, 2.4, 0.9, 0.5, 1);
     }
     const b = this.beam;
     if (b.on) {
@@ -2566,7 +2699,7 @@ export class Game implements FoeWorld {
 
   private viewPose() {
     const p = this.player;
-    const view = this.views[p.gun];
+    const view = this.views[GUNS[p.gun].model];
     const vp = p.viewPose();
     let frame = null;
     if (view) {
@@ -2595,7 +2728,7 @@ export class Game implements FoeWorld {
       y -= k * 0.8;
       rot += k * 0.3;
     }
-    return { frame, x, y, rot, light: [lr, lg, lb] as [number, number, number], flash: p.muzzle * (p.gun === 'lance' ? 0.4 : 0.7) };
+    return { frame, x, y, rot, light: [lr, lg, lb] as [number, number, number], flash: p.muzzle * (GUNS[p.gun].model === 'lance' ? 0.4 : 0.7) };
   }
 
   implantChoices(n = 3): ImplantDef[] {

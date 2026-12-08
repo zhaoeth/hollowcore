@@ -1,11 +1,27 @@
 import type { EnemyKind } from '../world/types';
 
-export type GunId = 'hornet' | 'kestrel' | 'breaker' | 'lance';
-export type AmmoKind = 'bullets' | 'shells' | 'cells' | 'none';
+export type GunId = 'hornet' | 'viper' | 'wasp' | 'kestrel' | 'hawk' | 'osprey' | 'breaker' | 'tempest' | 'lance' | 'thumper' | 'comet';
+/** The four guns that have their own 3D model; every other gun borrows one of them. */
+export type GunModel = 'hornet' | 'kestrel' | 'breaker' | 'lance';
+export const GUN_MODELS: GunModel[] = ['hornet', 'kestrel', 'breaker', 'lance'];
+export type AmmoKind = 'bullets' | 'shells' | 'cells' | 'grenades' | 'rockets' | 'none';
+
+export interface ProjDef {
+  kind: 'grenade' | 'rocket';
+  /** blast radius */
+  r: number;
+  /** blast damage */
+  dmg: number;
+  /** rockets only: flight speed */
+  speed?: number;
+}
 
 export interface GunDef {
   id: GunId;
   name: string;
+  /** what kind of gun it is, shown in the banner when picked up */
+  type: string;
+  model: GunModel;
   ammo: AmmoKind;
   mag: number;
   rate: number;
@@ -17,31 +33,70 @@ export interface GunDef {
   auto: boolean;
   kick: number;
   sound: string;
+  /** playback speed of the shot sound (lower = deeper) */
+  pitch?: number;
+  vol?: number;
   reloadSound: string;
   fireAnim: number;
   tracer: [number, number, number];
   maxAmmo: number;
+  /** fires a grenade or rocket instead of a bullet */
+  proj?: ProjDef;
+  /** seconds the barrels take to spin up before it fires (minigun) */
+  spin?: number;
 }
 
 export const GUNS: Record<GunId, GunDef> = {
   hornet: {
-    id: 'hornet', name: 'HORNET', ammo: 'none', mag: 12, rate: 0.26, damage: 16, pellets: 1, spread: 0.008, reload: 1.05,
+    id: 'hornet', name: 'HORNET', type: 'PISTOL', model: 'hornet', ammo: 'none', mag: 12, rate: 0.26, damage: 16, pellets: 1, spread: 0.008, reload: 1.05,
     auto: true, kick: 0.6, sound: 'hornet', reloadSound: 'reload_mag', fireAnim: 0.3, tracer: [1.0, 0.78, 0.5], maxAmmo: 0,
   },
+  viper: {
+    id: 'viper', name: 'VIPER', type: 'MAGNUM HANDGUN', model: 'hornet', ammo: 'none', mag: 6, rate: 0.45, damage: 44, pellets: 1, spread: 0.004, reload: 1.6,
+    auto: true, kick: 1.3, sound: 'hornet', pitch: 0.7, vol: 1, reloadSound: 'reload_mag', fireAnim: 0.4, tracer: [1.0, 0.88, 0.6], maxAmmo: 0,
+  },
+  wasp: {
+    id: 'wasp', name: 'WASP', type: 'MACHINE PISTOL', model: 'hornet', ammo: 'bullets', mag: 24, rate: 0.058, damage: 7, pellets: 1, spread: 0.075, reload: 1.1,
+    auto: true, kick: 0.3, sound: 'hornet', pitch: 1.35, vol: 0.7, reloadSound: 'reload_mag', fireAnim: 0.14, tracer: [1.0, 0.75, 0.45], maxAmmo: 320,
+  },
   kestrel: {
-    id: 'kestrel', name: 'KESTREL', ammo: 'bullets', mag: 40, rate: 0.078, damage: 9, pellets: 1, spread: 0.03, reload: 1.45,
+    id: 'kestrel', name: 'KESTREL', type: 'SMG', model: 'kestrel', ammo: 'bullets', mag: 40, rate: 0.078, damage: 9, pellets: 1, spread: 0.03, reload: 1.45,
     auto: true, kick: 0.35, sound: 'kestrel', reloadSound: 'reload_big', fireAnim: 0.16, tracer: [1.0, 0.8, 0.52], maxAmmo: 320,
   },
+  hawk: {
+    id: 'hawk', name: 'HAWK', type: 'ASSAULT RIFLE', model: 'kestrel', ammo: 'bullets', mag: 30, rate: 0.11, damage: 16, pellets: 1, spread: 0.016, reload: 1.6,
+    auto: true, kick: 0.6, sound: 'kestrel', pitch: 0.78, reloadSound: 'reload_big', fireAnim: 0.2, tracer: [1.0, 0.86, 0.55], maxAmmo: 320,
+  },
+  osprey: {
+    id: 'osprey', name: 'OSPREY', type: 'SNIPER RIFLE', model: 'lance', ammo: 'bullets', mag: 5, rate: 1.1, damage: 110, pellets: 1, spread: 0, reload: 2.0, pierce: true,
+    auto: true, kick: 2.2, sound: 'breaker', pitch: 1.25, reloadSound: 'reload_big', fireAnim: 0.55, tracer: [1.0, 0.95, 0.75], maxAmmo: 320,
+  },
   breaker: {
-    id: 'breaker', name: 'BREAKER', ammo: 'shells', mag: 6, rate: 0.82, damage: 10, pellets: 10, spread: 0.11, reload: 1.9,
+    id: 'breaker', name: 'BREAKER', type: 'SHOTGUN', model: 'breaker', ammo: 'shells', mag: 6, rate: 0.82, damage: 10, pellets: 10, spread: 0.11, reload: 1.9,
     auto: true, kick: 1.6, sound: 'breaker', reloadSound: 'reload_drum', fireAnim: 0.5, tracer: [1.0, 0.72, 0.45], maxAmmo: 60,
   },
+  tempest: {
+    id: 'tempest', name: 'TEMPEST', type: 'MINIGUN', model: 'kestrel', ammo: 'bullets', mag: 150, rate: 0.038, damage: 6.5, pellets: 1, spread: 0.065, reload: 2.8, spin: 0.45,
+    auto: true, kick: 0.25, sound: 'kestrel', pitch: 1.2, vol: 0.6, reloadSound: 'reload_drum', fireAnim: 0.1, tracer: [1.0, 0.7, 0.4], maxAmmo: 320,
+  },
   lance: {
-    id: 'lance', name: 'LANCE', ammo: 'cells', mag: 4, rate: 1.05, damage: 150, pellets: 1, spread: 0, reload: 1.7, pierce: true,
+    id: 'lance', name: 'LANCE', type: 'RAIL RIFLE', model: 'lance', ammo: 'cells', mag: 4, rate: 1.05, damage: 150, pellets: 1, spread: 0, reload: 1.7, pierce: true,
     auto: true, kick: 2.0, sound: 'lance', reloadSound: 'reload_cell', fireAnim: 0.6, tracer: [0.6, 1.0, 0.98], maxAmmo: 40,
   },
+  thumper: {
+    id: 'thumper', name: 'THUMPER', type: 'GRENADE LAUNCHER', model: 'breaker', ammo: 'grenades', mag: 6, rate: 0.6, damage: 0, pellets: 1, spread: 0, reload: 2.2,
+    auto: true, kick: 1.4, sound: 'flare_throw', pitch: 0.75, reloadSound: 'reload_drum', fireAnim: 0.45, tracer: [1.0, 0.7, 0.4], maxAmmo: 30,
+    proj: { kind: 'grenade', r: 2.1, dmg: 80 },
+  },
+  comet: {
+    id: 'comet', name: 'COMET', type: 'ROCKET LAUNCHER', model: 'lance', ammo: 'rockets', mag: 1, rate: 0.9, damage: 0, pellets: 1, spread: 0, reload: 1.5,
+    auto: true, kick: 2.6, sound: 'flare_throw', pitch: 0.55, reloadSound: 'reload_cell', fireAnim: 0.6, tracer: [1.0, 0.6, 0.3], maxAmmo: 12,
+    proj: { kind: 'rocket', r: 2.9, dmg: 170, speed: 24 },
+  },
 };
-export const GUN_ORDER: GunId[] = ['hornet', 'kestrel', 'breaker', 'lance'];
+export const GUN_ORDER: GunId[] = ['hornet', 'viper', 'wasp', 'kestrel', 'hawk', 'osprey', 'breaker', 'tempest', 'lance', 'thumper', 'comet'];
+/** Number-row key for each slot of GUN_ORDER: 1–9, 0, then minus. */
+export const GUN_KEYS = GUN_ORDER.map((_, i) => (i < 9 ? { code: `Digit${i + 1}`, label: String(i + 1) } : i === 9 ? { code: 'Digit0', label: '0' } : { code: 'Minus', label: '-' }));
 
 export interface FoeDef {
   hp: number;

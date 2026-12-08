@@ -6,7 +6,7 @@ import './ui/style.css';
 import type * as THREE from 'three';
 import { AudioEngine } from './audio/audio';
 import { Radio, RADIO_LINES } from './audio/radio';
-import { GUN_ORDER, GUNS, type AmmoKind, type GunId } from './data/defs';
+import { GUN_KEYS, GUN_MODELS, GUN_ORDER, GUNS, type AmmoKind, type GunId } from './data/defs';
 import { FLOORS, forceZone, themeFor } from './data/themes';
 import { ARC_CD, FLARE_CD, Game, type GameEvent, type GameInput } from './game/game';
 import type { Player } from './game/player';
@@ -194,9 +194,9 @@ async function boot() {
   hud = new Hud(faces);
   layout();
   hud.onReload = () => input.queue('KeyR');
-  hud.onGun = (i) => input.queue('Digit' + (i + 1));
+  hud.onGun = (i) => input.queue(GUN_KEYS[i].code);
   hud.onPause = () => pause();
-  for (const g of GUN_ORDER) {
+  for (const g of GUN_MODELS) {
     if (g === 'hornet' || TOPDOWN) continue;
     void loadGunView(g, quality.half).then((v) => {
       views[g] = v;
@@ -255,7 +255,7 @@ async function enterFloor(depth: number) {
 function newGame(seed: number) {
   const g = new Game(atlas, seed);
   g.td = topDown;
-  g.sound = (n, x, z, v) => audio.play(n, x, z, v ?? 1);
+  g.sound = (n, x, z, v, r) => audio.play(n, x, z, v ?? 1, r ?? 1);
   g.near = (n, v) => audio.near(n, v ?? 1);
   Object.assign(g.views, views);
   return g;
@@ -516,7 +516,7 @@ function tick(dt: number, raw: number) {
 }
 
 function draw(g: Game) {
-  renderer.view.view = topDown ? null : (g.views[g.player.gun] ?? null);
+  renderer.view.view = topDown ? null : (g.views[GUNS[g.player.gun].model] ?? null);
   g.draw(renderer);
   renderer.render(g.frameView(renderer.vw / renderer.vh));
 }

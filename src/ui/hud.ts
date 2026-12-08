@@ -1,4 +1,4 @@
-import { GUN_ORDER, GUNS } from '../data/defs';
+import { GUN_KEYS, GUN_ORDER, GUNS } from '../data/defs';
 import { FLOORS } from '../data/themes';
 import { ARC_CD, FLARE_CD, PICK_TEXT, type Game, type GameEvent } from '../game/game';
 import type { Faces } from '../render/assets';
@@ -11,7 +11,7 @@ const h = (html: string) => {
   return t.content.firstElementChild as HTMLElement;
 };
 
-const SHORT: Record<string, string> = { hornet: 'HRN', kestrel: 'KST', breaker: 'BRK', lance: 'LNC' };
+const SHORT: Record<string, string> = { hornet: 'HRN', viper: 'VPR', wasp: 'WSP', kestrel: 'KST', hawk: 'HWK', osprey: 'OSP', breaker: 'BRK', tempest: 'TMP', lance: 'LNC', thumper: 'THM', comet: 'CMT' };
 const BOOST_CSS: Record<string, string> = { pRapid: '#ffc14d', pSpread: '#7dff9a', pVolt: '#7fd8ff', pBlaze: '#ff6a3d' };
 
 type Banner = Extract<GameEvent, { type: 'banner' }>;
@@ -132,7 +132,8 @@ export class Hud {
       const c = document.createElement('span');
       c.className = 'chip';
       c.dataset.gun = g;
-      c.textContent = `${i + 1} ${SHORT[g]}`;
+      c.textContent = `${GUN_KEYS[i].label} ${SHORT[g]}`;
+      c.title = `${GUNS[g].name} · ${GUNS[g].type}`;
       c.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this.onGun(i);
@@ -278,7 +279,7 @@ export class Hud {
       if (this.hitT <= 0) el.portrait.classList.remove('hit');
     }
     const gd = GUNS[p.gun];
-    el.gunIdx.textContent = `0${GUN_ORDER.indexOf(p.gun) + 1}`;
+    el.gunIdx.textContent = String(GUN_ORDER.indexOf(p.gun) + 1).padStart(2, '0');
     el.gunName.textContent = gd.name;
     el.mag.textContent = String(p.mag[p.gun]);
     const res = p.reserve(p.gun);

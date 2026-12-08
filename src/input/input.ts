@@ -1,4 +1,4 @@
-import { GUN_ORDER, type GunId } from '../data/defs';
+import { GUN_KEYS, GUN_ORDER, type GunId } from '../data/defs';
 import type { Aim, GameInput } from '../game/game';
 import { abilityIcon, type Ability } from '../ui/art';
 
@@ -366,7 +366,9 @@ export class Input {
     let dash = this.took('ShiftLeft') || this.took('ShiftRight') || this.took('Space') || this.took('Dash');
     let reload = this.took('KeyR');
     let weapon: GunId | null = null;
-    for (let i = 0; i < 4; i++) if (this.took('Digit' + (i + 1))) weapon = GUN_ORDER[i];
+    GUN_KEYS.forEach((k, i) => {
+      if (this.took(k.code) || (i < 10 && this.took(`Numpad${(i + 1) % 10}`))) weapon = GUN_ORDER[i];
+    });
     let cycle = this.wheel !== 0 ? Math.sign(this.wheel) : 0;
     this.wheel = 0;
     let arc = this.took('KeyQ') || this.took('Arc');

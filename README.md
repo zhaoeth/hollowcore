@@ -2,11 +2,11 @@
 
 A bullet-hell dungeon shooter for the browser, seen from above and drawn like a 1990s anime science-fiction film. Rin goes nine floors down under a drowned city to shut off its core, with an operator on the radio. Every floor is generated fresh, across six zones: Drowned Market, Rivergate Station, the server catacombs, the hydroponic vault, Research Ward B and the core.
 
-**Play:** https://kevintngo.github.io/hollowcore/
+**Play (Arsenal Edition):** https://aquastudios.pages.dev/hollowcore/ · original: https://kevintngo.github.io/hollowcore/
 
 ## Controls
 
-- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–4 or the wheel swaps guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
+- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–9, 0 and − (or the wheel) swap guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
 - **Touch** (hold the phone sideways): the left thumb moves, and a second stick on the right aims and fires while it is dragged. ROLL dodges; ARC, FLARE and OD cast. Tap the gun panel to reload, or one of its numbers to swap guns.
 - **Gamepad**: the left stick moves, the right stick aims, RT fires, A or LT rolls, LB casts ARC, RB throws a FLARE, B lets OVERDRIVE go, X reloads, Y swaps guns, Start pauses.
 
@@ -23,6 +23,7 @@ Rolling makes you untouchable for a moment, so when you can't get out of the way
 - **Every zone has a hazard, and it hurts them too**: in the Drowned Market and the Hydroponic Vault, water carries an arc to everything standing in it. Trains still run the rails of Rivergate Station. Server racks get shot to pieces and stun what is beside them as they go. Nutrient tanks heal Rin and gum up foes, cryo pods freeze them, and the core's floor vents flare on a cycle.
 - **Rooms are built, not rolled**: about fifty hand-made interiors, turned and mirrored, sit among the generated ones, and every fighting room has cover.
 - **Guns come early**: the kestrel waits by the first lift, the breaker in the first fight, the lance on floor 2.
+- **Arsenal Edition: 11 guns**, each on its own key: 1 HORNET pistol · 2 VIPER magnum · 3 WASP machine pistol · 4 KESTREL SMG · 5 HAWK assault rifle · 6 OSPREY sniper rifle (pierces) · 7 BREAKER shotgun · 8 TEMPEST minigun (spins up) · 9 LANCE rail rifle · 0 THUMPER grenade launcher · − COMET rocket launcher. Floor 1 has the viper and wasp, floor 2 the hawk and thumper, floor 3 the osprey and tempest, floor 4 the comet.
 
 ## Run it locally
 

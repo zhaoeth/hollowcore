@@ -49,8 +49,10 @@ export class Player {
   guns = new Set<GunId>(['hornet']);
   gun: GunId = 'hornet';
   lastGun: GunId = 'hornet';
-  mag: Record<GunId, number> = { hornet: 12, kestrel: 0, breaker: 0, lance: 0 };
-  ammo: Record<AmmoKind, number> = { none: 0, bullets: 0, shells: 0, cells: 0 };
+  mag = Object.fromEntries(GUN_ORDER.map((g) => [g, g === 'hornet' ? 12 : 0])) as Record<GunId, number>;
+  ammo: Record<AmmoKind, number> = { none: 0, bullets: 0, shells: 0, cells: 0, grenades: 0, rockets: 0 };
+  /** minigun barrel spin, 0..1 */
+  spin = 0;
   gunState: GunState = 'ready';
   gunT = 0;
   fireCd = 0;
@@ -215,7 +217,7 @@ export class Player {
   }
 
   bestWithAmmo(): GunId {
-    const pref: GunId[] = ['lance', 'breaker', 'kestrel', 'hornet'];
+    const pref: GunId[] = ['lance', 'osprey', 'tempest', 'breaker', 'hawk', 'kestrel', 'wasp', 'viper', 'hornet'];
     for (const g of pref) if (this.guns.has(g) && this.hasAmmo(g) && g !== this.gun) return g;
     return 'hornet';
   }
