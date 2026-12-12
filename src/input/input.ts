@@ -1,5 +1,5 @@
 import { readPad, type PadKind } from './pad';
-import { GUN_KEYS, GUN_ORDER, type GunId } from '../data/defs';
+import { GUN_SLOTS, type GunId } from '../data/defs';
 import type { Aim, GameInput } from '../game/game';
 import { abilityIcon, type Ability } from '../ui/art';
 
@@ -368,10 +368,10 @@ export class Input {
     let fire = this.mouseFire;
     let dash = this.took('ShiftLeft') || this.took('ShiftRight') || this.took('Space') || this.took('Dash');
     let reload = this.took('KeyR');
-    let weapon: GunId | null = null;
-    GUN_KEYS.forEach((k, i) => {
-      if (this.took(k.code) || (i < 10 && this.took(`Numpad${(i + 1) % 10}`))) weapon = GUN_ORDER[i];
-    });
+    let weapon: GunId | null = this.pickedGun;
+    this.pickedGun = null;
+    let slot = 0;
+    for (let n = 1; n <= GUN_SLOTS; n++) if (this.took(`Digit${n}`) || this.took(`Numpad${n}`)) slot = n;
     let cycle = this.wheel !== 0 ? Math.sign(this.wheel) : 0;
     this.wheel = 0;
     let arc = this.took('KeyQ') || this.took('Arc');
@@ -475,6 +475,7 @@ export class Input {
       reload,
       weapon,
       cycle,
+      slot,
       arc,
       flare,
       over,
@@ -490,6 +491,12 @@ export class Input {
 
   queue(code: string) {
     this.edges.add(code);
+  }
+
+  private pickedGun: GunId | null = null;
+  /** Select one exact gun (tapping its chip on the HUD). */
+  pickGun(g: GunId) {
+    this.pickedGun = g;
   }
 
   reset() {

@@ -6,7 +6,7 @@ import './ui/style.css';
 import type * as THREE from 'three';
 import { AudioEngine } from './audio/audio';
 import { Radio, RADIO_LINES } from './audio/radio';
-import { GUN_KEYS, GUN_MODELS, GUN_ORDER, GUNS, type AmmoKind, type GunId } from './data/defs';
+import { GUN_MODELS, GUN_ORDER, GUNS, type AmmoKind, type GunId } from './data/defs';
 import { FLOORS, forceZone, themeFor } from './data/themes';
 import { ARC_CD, FLARE_CD, Game, type GameEvent, type GameInput } from './game/game';
 import type { Player } from './game/player';
@@ -194,7 +194,7 @@ async function boot() {
   hud = new Hud(faces);
   layout();
   hud.onReload = () => input.queue('KeyR');
-  hud.onGun = (i) => input.queue(GUN_KEYS[i].code);
+  hud.onGun = (i) => input.pickGun(GUN_ORDER[i]);
   hud.onPause = () => pause();
   for (const g of GUN_MODELS) {
     if (g === 'hornet' || TOPDOWN) continue;

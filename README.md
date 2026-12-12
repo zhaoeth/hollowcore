@@ -6,7 +6,7 @@ A bullet-hell dungeon shooter for the browser, seen from above and drawn like a 
 
 ## Controls
 
-- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–9, 0 and − (or the wheel) swap guns; Xbox and PS5 (DualSense) controllers both work, with D-pad ◀ ▶ to swap guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
+- **Keyboard and mouse**: WASD moves Rin along the screen; she aims where the cursor points; click fires; Shift, Space or the right button rolls; R reloads; 1–7 pick a gun group (press again for the next gun in it) or the wheel swaps guns; Xbox and PS5 (DualSense) controllers both work, with D-pad ◀ ▶ to swap guns; Esc pauses. Q casts ARC, E (or the middle button) throws a FLARE, F lets OVERDRIVE go.
 - **Touch** (hold the phone sideways): the left thumb moves, and a second stick on the right aims and fires while it is dragged. ROLL dodges; ARC, FLARE and OD cast. Tap the gun panel to reload, or one of its numbers to swap guns.
 - **Gamepad**: the left stick moves, the right stick aims, RT fires, A or LT rolls, LB casts ARC, RB throws a FLARE, B lets OVERDRIVE go, X reloads, Y swaps guns, Start pauses.
 
@@ -23,7 +23,7 @@ Rolling makes you untouchable for a moment, so when you can't get out of the way
 - **Every zone has a hazard, and it hurts them too**: in the Drowned Market and the Hydroponic Vault, water carries an arc to everything standing in it. Trains still run the rails of Rivergate Station. Server racks get shot to pieces and stun what is beside them as they go. Nutrient tanks heal Rin and gum up foes, cryo pods freeze them, and the core's floor vents flare on a cycle.
 - **Rooms are built, not rolled**: about fifty hand-made interiors, turned and mirrored, sit among the generated ones, and every fighting room has cover.
 - **Guns come early**: the kestrel waits by the first lift, the breaker in the first fight, the lance on floor 2.
-- **Arsenal Edition: 11 guns**, each on its own key: 1 HORNET pistol · 2 VIPER magnum · 3 WASP machine pistol · 4 KESTREL SMG · 5 HAWK assault rifle · 6 OSPREY sniper rifle (pierces) · 7 BREAKER shotgun · 8 TEMPEST minigun (spins up) · 9 LANCE rail rifle · 0 THUMPER grenade launcher · − COMET rocket launcher. Floor 1 has the viper and wasp, floor 2 the hawk and thumper, floor 3 the osprey and tempest, floor 4 the comet.
+- **Arsenal Edition: 17 guns** in 7 groups on the number keys: **1** HORNET pistol · VIPER magnum · WASP machine pistol — **2** KESTREL SMG · MAMBA uzi — **3** HAWK assault rifle · OSPREY sniper rifle · QUILL crossbow — **4** BREAKER shotgun · TEMPEST minigun — **5** LANCE rail rifle · PRISM laser — **6** DRAGON flamethrower · SPLAT paintball gun (stuns) — **7** THUMPER grenade launcher · ATLAS mortar (lands on the marked spot, over walls) · COMET rocket launcher. New guns turn up on floors 1–4.
 
 ## Run it locally
 

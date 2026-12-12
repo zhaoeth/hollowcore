@@ -11,7 +11,10 @@ const h = (html: string) => {
   return t.content.firstElementChild as HTMLElement;
 };
 
-const SHORT: Record<string, string> = { hornet: 'HRN', viper: 'VPR', wasp: 'WSP', kestrel: 'KST', hawk: 'HWK', osprey: 'OSP', breaker: 'BRK', tempest: 'TMP', lance: 'LNC', thumper: 'THM', comet: 'CMT' };
+const SHORT: Record<string, string> = {
+  hornet: 'HRN', viper: 'VPR', wasp: 'WSP', kestrel: 'KST', uzi: 'UZI', hawk: 'HWK', osprey: 'OSP', crossbow: 'XBW', breaker: 'BRK',
+  tempest: 'TMP', lance: 'LNC', laser: 'LSR', flamer: 'FLM', paint: 'PNT', thumper: 'THM', mortar: 'MRT', comet: 'CMT',
+};
 const BOOST_CSS: Record<string, string> = { pRapid: '#ffc14d', pSpread: '#7dff9a', pVolt: '#7fd8ff', pBlaze: '#ff6a3d' };
 
 type Banner = Extract<GameEvent, { type: 'banner' }>;

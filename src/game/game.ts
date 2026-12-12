@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Rng, hashSeed } from '../core/rng';
-import { DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ImplantDef } from '../data/defs';
+import { DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
 import { FLOORS, isBossFloor, themeFor, type Theme } from '../data/themes';
 import { generateFloor } from '../gen/dungeon';
 import type { GunView, WorldAtlas } from '../render/assets';
@@ -28,6 +28,8 @@ export interface GameInput extends MoveInput {
   over?: boolean;
   reload: boolean;
   weapon: GunId | null;
+  /** number key 1–7 pressed this frame (0 = none) */
+  slot: number;
   cycle: number;
   assist: number;
   autoFire: boolean;
@@ -76,6 +78,8 @@ export const PICK_TEXT: Record<PickupKind, string> = {
   ammoCells: 'CELLS',
   ammoGrenades: 'GRENADES',
   ammoRockets: 'ROCKETS',
+  ammoBolts: 'BOLTS',
+  ammoFuel: 'FUEL',
   wKestrel: 'KESTREL',
   wBreaker: 'BREAKER',
   wLance: 'LANCE',
@@ -86,6 +90,12 @@ export const PICK_TEXT: Record<PickupKind, string> = {
   wTempest: 'TEMPEST',
   wThumper: 'THUMPER',
   wComet: 'COMET',
+  wUzi: 'MAMBA',
+  wCrossbow: 'QUILL',
+  wLaser: 'PRISM',
+  wFlamer: 'DRAGON',
+  wPaint: 'SPLAT',
+  wMortar: 'ATLAS',
   pRapid: 'RAPID FIRE',
   pSpread: 'SPREAD SHOT',
   pVolt: 'VOLT ROUNDS',
@@ -97,16 +107,32 @@ export const PICK_TEXT: Record<PickupKind, string> = {
 /** Which gun each weapon pickup gives. */
 export const PICK_GUN: Partial<Record<PickupKind, GunId>> = {
   wKestrel: 'kestrel', wBreaker: 'breaker', wLance: 'lance', wViper: 'viper', wWasp: 'wasp', wHawk: 'hawk',
-  wOsprey: 'osprey', wTempest: 'tempest', wThumper: 'thumper', wComet: 'comet',
+  wOsprey: 'osprey', wTempest: 'tempest', wThumper: 'thumper', wComet: 'comet', wUzi: 'uzi', wCrossbow: 'crossbow',
+  wLaser: 'laser', wFlamer: 'flamer', wPaint: 'paint', wMortar: 'mortar',
 };
 /** Pickups without a 3D model of their own borrow one. */
 const PK_LOOK: Partial<Record<PickupKind, PickupKind>> = {
   wViper: 'wKestrel', wWasp: 'wKestrel', wHawk: 'wKestrel', wOsprey: 'wLance', wTempest: 'wBreaker',
   wThumper: 'wBreaker', wComet: 'wLance', ammoGrenades: 'ammoShells', ammoRockets: 'ammoCells',
+  wUzi: 'wKestrel', wCrossbow: 'wLance', wLaser: 'wLance', wFlamer: 'wKestrel', wPaint: 'wKestrel', wMortar: 'wBreaker',
+  ammoBolts: 'ammoBullets', ammoFuel: 'ammoCells',
 };
 
+const PAINT: [number, number, number][] = [
+  [2.2, 0.3, 1.6],
+  [0.3, 2.0, 0.4],
+  [0.3, 0.9, 2.4],
+  [2.4, 1.9, 0.2],
+  [2.4, 0.7, 0.1],
+  [1.2, 0.3, 2.4],
+];
+
 interface Round {
-  kind: 'grenade' | 'rocket';
+  kind: ProjDef['kind'];
+  /** enemies a flame has already scorched */
+  hit?: Set<Foe>;
+  col?: [number, number, number];
+  life: number;
   x: number;
   y: number;
   z: number;
@@ -628,7 +654,8 @@ export class Game implements FoeWorld {
       this.findTarget(dt, inp.assist);
       if (!this.td) this.assistLook(inp, dt);
       p.move(this.level, inp, dt, this.stepSfx, (x, z) => this.isWater(x, z), !!this.td);
-      if (inp.weapon) p.selectGun(inp.weapon);
+      if (inp.weapon && p.guns.has(inp.weapon)) p.selectGun(inp.weapon);
+      else if (inp.slot) p.selectSlot(inp.slot);
       if (inp.cycle) p.cycleGun(inp.cycle);
       if (inp.reload) p.startReload(sfxHere);
       const can = p.updateGun(dt, sfxHere);
@@ -863,7 +890,13 @@ export class Game implements FoeWorld {
     p.kick = def.kick;
     p.muzzle = 1;
     this.stats.shots++;
-    this.sfx(def.sound, undefined, undefined, def.vol ?? 1, def.pitch ?? 1);
+    if (def.sndGap) {
+      const t = this.sfxAt.get(def.sound);
+      if (t === undefined || this.time - t >= def.sndGap) {
+        this.sfxAt.set(def.sound, this.time);
+        this.sfx(def.sound, undefined, undefined, def.vol ?? 1, def.pitch ?? 1);
+      }
+    } else this.sfx(def.sound, undefined, undefined, def.vol ?? 1, def.pitch ?? 1);
     const look = def.model;
     const dir = { x: 0, y: 0, z: 0 };
     this.aimDir(assist, dir);
@@ -891,7 +924,7 @@ export class Game implements FoeWorld {
     }
     if (g === 'breaker') this.ejectT = 0.32;
     else if (g === 'comet') this.fx.puff(SMOKE, mx - fx * 0.9, my, mz - fz * 0.9, { vx: -fx * 2, vz: -fz * 2, vy: 0.6, size: 0.35, grow: 0.6, life: 0.7, buoy: 0.6 });
-    else if (g !== 'lance') this.eject(false);
+    else if (g !== 'lance' && g !== 'laser' && !def.proj) this.eject(false);
     if (def.proj) {
       this.launch(def, mx, my, mz, dir);
       this.wakeOnShot();
@@ -953,32 +986,50 @@ export class Game implements FoeWorld {
     }
   }
 
-  /** Fire a grenade (lobbed to the aim point) or a rocket (straight and fast). */
+  /** Fire a projectile: lobbed (grenade, mortar) to the aim point, or straight (rocket, bolt, flame, paint). */
   private launch(def: GunDef, mx: number, my: number, mz: number, dir: { x: number; y: number; z: number }) {
     const p = this.player;
     const pr = def.proj!;
     const dmg = pr.dmg * (1 + 0.18 * p.imp('target'));
-    if (pr.kind === 'rocket') {
-      const sp = pr.speed ?? 22;
-      this.rounds.push({ kind: 'rocket', x: mx, y: my, z: mz, vx: dir.x * sp, vy: this.td ? 0 : dir.y * sp, vz: dir.z * sp, t: 0, r: pr.r, dmg });
+    const base = { r: pr.r, dmg, t: 0, x: mx, y: my, z: mz };
+    if (pr.kind !== 'grenade' && pr.kind !== 'mortar') {
+      let { x: dx, y: dy, z: dz } = dir;
+      if (def.spread) {
+        dx += (Math.random() - 0.5) * def.spread * 2;
+        dz += (Math.random() - 0.5) * def.spread * 2;
+        const l = Math.hypot(dx, dy, dz) || 1;
+        dx /= l;
+        dy /= l;
+        dz /= l;
+      }
+      const sp = (pr.speed ?? 22) * (pr.kind === 'flame' ? 0.85 + Math.random() * 0.3 : 1);
+      const life = pr.kind === 'flame' ? 0.42 : pr.kind === 'rocket' ? 3 : 1.6;
+      this.rounds.push({
+        ...base, kind: pr.kind, life, vx: dx * sp + (pr.kind === 'flame' ? p.vx * 0.6 : 0), vy: this.td ? 0 : dy * sp, vz: dz * sp + (pr.kind === 'flame' ? p.vz * 0.6 : 0),
+        hit: pr.kind === 'flame' ? new Set() : undefined,
+        col: pr.kind === 'paint' ? PAINT[(Math.random() * PAINT.length) | 0] : undefined,
+      });
       return;
     }
+    const mortar = pr.kind === 'mortar';
+    const far = mortar ? 22 : 14;
     const hd = Math.hypot(dir.x, dir.z) || 1;
     let dx = this.td ? this.td.aimX - p.x : (dir.x / hd) * 10;
     let dz = this.td ? this.td.aimZ - p.z : (dir.z / hd) * 10;
     let d = Math.hypot(dx, dz);
-    if (d > 14) {
-      dx *= 14 / d;
-      dz *= 14 / d;
-      d = 14;
+    if (d > far) {
+      dx *= far / d;
+      dz *= far / d;
+      d = far;
     } else if (d < 3) {
       dx = (dir.x / hd) * 3;
       dz = (dir.z / hd) * 3;
       d = 3;
     }
-    const T = 0.34 + d * 0.022;
+    const T = mortar ? 0.95 + d * 0.025 : 0.34 + d * 0.022;
     const g = 16;
-    this.rounds.push({ kind: 'grenade', x: mx, y: my, z: mz, vx: (p.x + dx - mx) / T, vy: (0.15 - my + 0.5 * g * T * T) / T, vz: (p.z + dz - mz) / T, t: 0, r: pr.r, dmg });
+    this.rounds.push({ ...base, kind: pr.kind, life: T + 1, vx: (p.x + dx - mx) / T, vy: (0.15 - my + 0.5 * g * T * T) / T, vz: (p.z + dz - mz) / T });
+    if (mortar) this.fx.scar(p.x + dx, p.z + dz, pr.r * 0.5, CRACKS, [1.6, 0.25, 0.1], T, 0, T + 0.2);
   }
 
   private hits: { f: Foe; t: number }[] = [];
@@ -1692,25 +1743,78 @@ export class Game implements FoeWorld {
       const b = this.rounds[i];
       if (wdt <= 0) break;
       b.t += wdt;
-      const rocket = b.kind === 'rocket';
-      if (!rocket) b.vy -= 16 * wdt;
+      const k = b.kind;
+      const lobbed = k === 'grenade' || k === 'mortar';
+      if (lobbed) b.vy -= 16 * wdt;
+      if (k === 'flame') {
+        const drag = Math.exp(-2.2 * wdt);
+        b.vx *= drag;
+        b.vz *= drag;
+      }
       const nx = b.x + b.vx * wdt;
       const ny = b.y + b.vy * wdt;
       const nz = b.z + b.vz * wdt;
-      let boom = ny <= 0.15 || b.t > (rocket ? 3 : 2.2) || !this.level.free(nx, nz, 0.12);
-      for (const fo of this.foes) if (fo.alive && !fo.hidden && Math.hypot(fo.x - nx, fo.z - nz) < fo.radius + 0.25 && (this.td || Math.abs(ny - fo.cy) < fo.def.half + 0.3)) boom = true;
-      if (!boom) {
+      // mortar shells fly over walls and enemies and only land at the target
+      const wall = (k !== 'mortar' || ny < 1.2) && !this.level.free(nx, nz, k === 'flame' ? 0.05 : 0.12);
+      let end = ny <= 0.15 || b.t > b.life || wall;
+      let struck: Foe | null = null;
+      const reach = k === 'flame' ? 0.3 + b.t * 1.6 : 0.25;
+      if (k !== 'mortar') {
+        for (const fo of this.foes) {
+          if (!fo.alive || fo.hidden || b.hit?.has(fo)) continue;
+          if (Math.hypot(fo.x - nx, fo.z - nz) < fo.radius + reach && (this.td || Math.abs(ny - fo.cy) < fo.def.half + 0.3)) {
+            struck = fo;
+            break;
+          }
+        }
+      }
+      if (struck && k === 'flame') {
+        b.hit!.add(struck);
+        if (struck.damage(this, b.dmg, b.vx * 0.02, b.vz * 0.02)) this.onKill(struck, true);
+        else if (Math.random() < 0.18) this.fx.burn(struck.x, struck.z, 0.7, 1.4, true);
+        struck = null;
+      }
+      if (struck) end = true;
+      if (!end) {
         b.x = nx;
         b.y = ny;
         b.z = nz;
       }
-      if (rocket) {
+      if (k === 'rocket') {
         this.fx.puff(FIRE, b.x, b.y, b.z, { size: 0.16, grow: 0.25, life: 0.12, heat: 1, drag: 3 });
         this.fx.puff(SMOKE, b.x, b.y, b.z, { size: 0.14, grow: 0.5, life: 0.55, buoy: 0.4, drag: 2 });
-      } else this.fx.puff(FIRE, b.x, b.y, b.z, { size: 0.08, grow: 0.2, life: 0.12, heat: 0.8, drag: 3 });
-      if (boom) {
-        this.rounds.splice(i, 1);
-        this.blast(b.x, Math.max(0.35, Math.min(b.y, 1.2)), b.z, { r: b.r, dmg: b.dmg, burn: rocket ? 1.5 : 0, burnFoes: true, props: rocket ? 260 : 200, shake: rocket ? 0.02 : 0.012, sound: 'explode_big' });
+      } else if (lobbed) this.fx.puff(FIRE, b.x, b.y, b.z, { size: k === 'mortar' ? 0.13 : 0.08, grow: 0.2, life: 0.12, heat: 0.8, drag: 3 });
+      else if (k === 'flame') {
+        const f = b.t / b.life;
+        this.fx.puff(FIRE, b.x, b.y, b.z, { size: 0.18 + f * 0.5, grow: 0.8, life: 0.16, heat: 1.2 - f * 0.5, drag: 2, buoy: 0.8 });
+        if (Math.random() < 0.15) this.fx.puff(SMOKE, b.x, b.y + 0.2, b.z, { size: 0.25, grow: 0.8, life: 0.5, buoy: 0.8, drag: 1 });
+      }
+      if (!end) continue;
+      this.rounds.splice(i, 1);
+      if (k === 'grenade' || k === 'mortar' || k === 'rocket') {
+        const big = k !== 'grenade';
+        this.blast(b.x, Math.max(0.35, Math.min(b.y, 1.2)), b.z, { r: b.r, dmg: b.dmg, burn: big ? 1.5 : 0, burnFoes: true, props: big ? 260 : 200, shake: big ? 0.02 : 0.012, sound: 'explode_big' });
+      } else if (k === 'bolt') {
+        if (struck) {
+          const l = Math.hypot(b.vx, b.vz) || 1;
+          if (struck.damage(this, b.dmg, b.vx / l, b.vz / l)) this.onKill(struck, true);
+          this.sfx('hit_robot', b.x, b.z, 0.8);
+        } else this.sfx('hit_wall', b.x, b.z, 0.5);
+        this.fx.sparks(b.x, b.y, b.z, -b.vx, 0, -b.vz, 4, 5, 1.2, [1.4, 1.6, 1.0]);
+      } else if (k === 'paint') {
+        const c = b.col!;
+        if (struck) {
+          if (struck.damage(this, b.dmg, 0, 0)) this.onKill(struck, true);
+          else struck.stun(0.45);
+        }
+        this.fx.sparks(b.x, b.y, b.z, -b.vx, 0.3, -b.vz, 9, 4, 2.2, c);
+        for (let j = 0; j < 3; j++) {
+          this.fx.puff(SMOKE, b.x + (Math.random() - 0.5) * 0.3, 0.08 + j * 0.05, b.z + (Math.random() - 0.5) * 0.3, {
+            size: 0.22, grow: 0.35, life: 1.6, drag: 12, buoy: 0, r: c[0] / 2.4, g: c[1] / 2.4, b: c[2] / 2.4, heat: 0,
+          });
+        }
+        this.fx.flash(b.x, Math.max(0.3, b.y), b.z, c[0], c[1], c[2], 2.2, 0.12);
+        this.sfxGap('splash', b.x, b.z, 0.35, 0.08);
       }
     }
     for (const f of this.fx.fires) {
@@ -2096,8 +2200,10 @@ export class Game implements FoeWorld {
         ['ammoBullets', this.usesAmmo('bullets') && p.ammo.bullets < 120 ? 1.4 : 0.2],
         ['ammoShells', p.guns.has('breaker') && p.ammo.shells < 20 ? 1.3 : 0.15],
         ['ammoCells', p.guns.has('lance') && p.ammo.cells < 12 ? 1.2 : 0.1],
-        ['ammoGrenades', p.guns.has('thumper') ? (p.ammo.grenades < 8 ? 1.0 : 0.25) : 0],
+        ['ammoGrenades', p.guns.has('thumper') || p.guns.has('mortar') ? (p.ammo.grenades < 8 ? 1.0 : 0.25) : 0],
         ['ammoRockets', p.guns.has('comet') ? (p.ammo.rockets < 4 ? 0.9 : 0.2) : 0],
+        ['ammoBolts', p.guns.has('crossbow') ? (p.ammo.bolts < 10 ? 1.0 : 0.2) : 0],
+        ['ammoFuel', p.guns.has('flamer') ? (p.ammo.fuel < 100 ? 1.0 : 0.2) : 0],
       ];
       kinds.push(this.rng.weighted(need.map((x) => x[0]), need.map((x) => x[1])));
     }
@@ -2185,6 +2291,12 @@ export class Game implements FoeWorld {
         case 'ammoRockets':
           took = ammo('rockets', 2, GUNS.comet.maxAmmo);
           break;
+        case 'ammoBolts':
+          took = ammo('bolts', 6, GUNS.crossbow.maxAmmo);
+          break;
+        case 'ammoFuel':
+          took = ammo('fuel', 80, GUNS.flamer.maxAmmo);
+          break;
         case 'pRapid':
         case 'pSpread':
         case 'pVolt':
@@ -2227,10 +2339,16 @@ export class Game implements FoeWorld {
         case 'wOsprey':
         case 'wTempest':
         case 'wThumper':
-        case 'wComet': {
+        case 'wComet':
+        case 'wUzi':
+        case 'wCrossbow':
+        case 'wLaser':
+        case 'wFlamer':
+        case 'wPaint':
+        case 'wMortar': {
           const g = PICK_GUN[pk.kind]!;
           const def = GUNS[g];
-          const extra = def.ammo === 'bullets' ? Math.max(40, def.mag * 2) : def.mag * 2;
+          const extra = def.ammo === 'bullets' ? Math.max(40, def.mag * 2) : def.ammo === 'bolts' ? 10 : def.ammo === 'grenades' ? 8 : def.mag * 2;
           if (!p.guns.has(g)) {
             p.guns.add(g);
             p.mag[g] = p.magSize(g);
@@ -2333,8 +2451,11 @@ export class Game implements FoeWorld {
       r.lines.add(lc, f.x, f.y, f.z, f.x - f.vx * 0.035, f.y - f.vy * 0.035, f.z - f.vz * 0.035, 3.2, 1.5, 1.15, 0.6, 1);
     }
     for (const b of this.rounds) {
+      if (b.kind === 'flame') continue;
       if (b.kind === 'rocket') r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.03, b.y - b.vy * 0.03, b.z - b.vz * 0.03, 3.4, 2.2, 1.2, 0.9, 1);
-      else r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.025, b.y - b.vy * 0.025, b.z - b.vz * 0.025, 1.4, 2.4, 0.9, 0.5, 1);
+      else if (b.kind === 'bolt') r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.022, b.y - b.vy * 0.022, b.z - b.vz * 0.022, 0.9, 1.6, 1.3, 0.8, 1);
+      else if (b.kind === 'paint') r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.012, b.y - b.vy * 0.012, b.z - b.vz * 0.012, 4.5, b.col![0], b.col![1], b.col![2], 1);
+      else r.lines.add(lc, b.x, b.y, b.z, b.x - b.vx * 0.025, b.y - b.vy * 0.025, b.z - b.vz * 0.025, b.kind === 'mortar' ? 2.2 : 1.4, 2.4, 0.9, 0.5, 1);
     }
     const b = this.beam;
     if (b.on) {

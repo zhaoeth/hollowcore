@@ -96,7 +96,7 @@ export interface Light {
   pool?: boolean;
 }
 
-export type PickupKind = 'health' | 'healthBig' | 'armor' | 'armorBig' | 'ammoBullets' | 'ammoShells' | 'ammoCells' | 'ammoGrenades' | 'ammoRockets' | 'wKestrel' | 'wBreaker' | 'wLance' | 'wViper' | 'wWasp' | 'wHawk' | 'wOsprey' | 'wTempest' | 'wThumper' | 'wComet' | 'pRapid' | 'pSpread' | 'pVolt' | 'pBlaze' | 'keycard' | 'cache';
+export type PickupKind = 'health' | 'healthBig' | 'armor' | 'armorBig' | 'ammoBullets' | 'ammoShells' | 'ammoCells' | 'ammoGrenades' | 'ammoRockets' | 'ammoBolts' | 'ammoFuel' | 'wUzi' | 'wCrossbow' | 'wLaser' | 'wFlamer' | 'wPaint' | 'wMortar' | 'wKestrel' | 'wBreaker' | 'wLance' | 'wViper' | 'wWasp' | 'wHawk' | 'wOsprey' | 'wTempest' | 'wThumper' | 'wComet' | 'pRapid' | 'pSpread' | 'pVolt' | 'pBlaze' | 'keycard' | 'cache';
 
 export interface PickupSpot {
   kind: PickupKind;

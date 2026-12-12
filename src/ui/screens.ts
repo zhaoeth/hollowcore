@@ -85,7 +85,7 @@ export class Screens {
       ? `<span>TOUCH</span><span>Left thumb: move. Right thumb: drag to aim and fire.</span>
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · aim with the mouse · click fire · Shift, Space or right click roll</span>
-          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–9, 0, − or wheel swap guns · Esc pause</span>
+          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause</span>
           <span class="kb">XBOX PAD</span><span class="kb">Left stick move · right stick aim · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
           <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
           <span class="kb">PS5 PAD</span><span class="kb">Left stick move · right stick aim · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>
@@ -93,7 +93,7 @@ export class Screens {
       : `<span>TOUCH</span><span>Left thumb: move. Right side: drag to look. FIRE: hold to shoot.</span>
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · mouse look · click fire · Shift or Space roll</span>
-          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–9, 0, − or wheel swap guns · Esc pause</span>
+          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause</span>
           <span class="kb">XBOX PAD</span><span class="kb">Sticks move and look · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
           <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
           <span class="kb">PS5 PAD</span><span class="kb">Sticks move and look · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>

@@ -442,7 +442,7 @@ body.touch .skills {
   color: var(--g);
 }
 .chip.none {
-  opacity: 0.25;
+  display: none;
 }
 
 .hud .where {

@@ -1822,19 +1822,25 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
     putGun(startRoom, 'wViper');
     putGun(nearest ?? supply, 'wBreaker');
     putGun(supply ?? room(1), 'wWasp');
+    putGun(room(1), 'wUzi');
+    putGun(room(2), 'wPaint');
   } else if (depth === 2) {
     putGun(supply, 'wLance');
     putGun(room(0), 'wHawk');
     putGun(room(2), 'wThumper');
+    putGun(room(1), 'wCrossbow');
+    putGun(room(3), 'wFlamer');
   } else if (depth === 3) {
     putGun(supply, 'wLance');
     putGun(room(0), 'wOsprey');
     putGun(room(2), 'wTempest');
+    putGun(room(1), 'wLaser');
   } else if (depth === 4) {
     putGun(supply, 'wComet');
     putGun(room(1), 'wThumper');
+    putGun(room(2), 'wMortar');
   } else {
-    putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper'] as PickupKind[]));
+    putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper', 'wMortar', 'wFlamer', 'wCrossbow'] as PickupKind[]));
   }
 
   for (const lift of [exitLift, startLift]) {

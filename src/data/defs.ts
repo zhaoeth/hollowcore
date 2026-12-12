@@ -1,18 +1,22 @@
 import type { EnemyKind } from '../world/types';
 
-export type GunId = 'hornet' | 'viper' | 'wasp' | 'kestrel' | 'hawk' | 'osprey' | 'breaker' | 'tempest' | 'lance' | 'thumper' | 'comet';
+export type GunId =
+  | 'hornet' | 'viper' | 'wasp' | 'kestrel' | 'uzi' | 'hawk' | 'osprey' | 'crossbow' | 'breaker' | 'tempest'
+  | 'lance' | 'laser' | 'flamer' | 'paint' | 'thumper' | 'mortar' | 'comet';
 /** The four guns that have their own 3D model; every other gun borrows one of them. */
 export type GunModel = 'hornet' | 'kestrel' | 'breaker' | 'lance';
 export const GUN_MODELS: GunModel[] = ['hornet', 'kestrel', 'breaker', 'lance'];
-export type AmmoKind = 'bullets' | 'shells' | 'cells' | 'grenades' | 'rockets' | 'none';
+export type AmmoKind = 'bullets' | 'shells' | 'cells' | 'grenades' | 'rockets' | 'bolts' | 'fuel' | 'none';
 
 export interface ProjDef {
-  kind: 'grenade' | 'rocket';
-  /** blast radius */
+  /** grenade/mortar lob to the aim point and explode; rocket flies straight and explodes;
+   *  bolt and paint fly straight and hit one enemy; flame is a short spray that sets enemies alight */
+  kind: 'grenade' | 'mortar' | 'rocket' | 'bolt' | 'flame' | 'paint';
+  /** blast radius (0 = no explosion) */
   r: number;
-  /** blast damage */
+  /** damage: blast damage, or hit damage for bolt/flame/paint */
   dmg: number;
-  /** rockets only: flight speed */
+  /** straight-flying kinds: flight speed */
   speed?: number;
 }
 
@@ -44,59 +48,95 @@ export interface GunDef {
   proj?: ProjDef;
   /** seconds the barrels take to spin up before it fires (minigun) */
   spin?: number;
+  /** play the shot sound at most this often (for very fast guns) */
+  sndGap?: number;
+  /** number key (1–7) of the gun's group; pressing it again picks the next gun in the group */
+  slot: number;
 }
 
 export const GUNS: Record<GunId, GunDef> = {
   hornet: {
-    id: 'hornet', name: 'HORNET', type: 'PISTOL', model: 'hornet', ammo: 'none', mag: 12, rate: 0.26, damage: 16, pellets: 1, spread: 0.008, reload: 1.05,
+    id: 'hornet', name: 'HORNET', type: 'PISTOL', model: 'hornet', slot: 1, ammo: 'none', mag: 12, rate: 0.26, damage: 16, pellets: 1, spread: 0.008, reload: 1.05,
     auto: true, kick: 0.6, sound: 'hornet', reloadSound: 'reload_mag', fireAnim: 0.3, tracer: [1.0, 0.78, 0.5], maxAmmo: 0,
   },
   viper: {
-    id: 'viper', name: 'VIPER', type: 'MAGNUM HANDGUN', model: 'hornet', ammo: 'none', mag: 6, rate: 0.45, damage: 44, pellets: 1, spread: 0.004, reload: 1.6,
+    id: 'viper', name: 'VIPER', type: 'MAGNUM HANDGUN', model: 'hornet', slot: 1, ammo: 'none', mag: 6, rate: 0.45, damage: 44, pellets: 1, spread: 0.004, reload: 1.6,
     auto: true, kick: 1.3, sound: 'hornet', pitch: 0.7, vol: 1, reloadSound: 'reload_mag', fireAnim: 0.4, tracer: [1.0, 0.88, 0.6], maxAmmo: 0,
   },
   wasp: {
-    id: 'wasp', name: 'WASP', type: 'MACHINE PISTOL', model: 'hornet', ammo: 'bullets', mag: 24, rate: 0.058, damage: 7, pellets: 1, spread: 0.075, reload: 1.1,
+    id: 'wasp', name: 'WASP', type: 'MACHINE PISTOL', model: 'hornet', slot: 1, ammo: 'bullets', mag: 24, rate: 0.058, damage: 7, pellets: 1, spread: 0.075, reload: 1.1,
     auto: true, kick: 0.3, sound: 'hornet', pitch: 1.35, vol: 0.7, reloadSound: 'reload_mag', fireAnim: 0.14, tracer: [1.0, 0.75, 0.45], maxAmmo: 320,
   },
   kestrel: {
-    id: 'kestrel', name: 'KESTREL', type: 'SMG', model: 'kestrel', ammo: 'bullets', mag: 40, rate: 0.078, damage: 9, pellets: 1, spread: 0.03, reload: 1.45,
+    id: 'kestrel', name: 'KESTREL', type: 'SMG', model: 'kestrel', slot: 2, ammo: 'bullets', mag: 40, rate: 0.078, damage: 9, pellets: 1, spread: 0.03, reload: 1.45,
     auto: true, kick: 0.35, sound: 'kestrel', reloadSound: 'reload_big', fireAnim: 0.16, tracer: [1.0, 0.8, 0.52], maxAmmo: 320,
   },
   hawk: {
-    id: 'hawk', name: 'HAWK', type: 'ASSAULT RIFLE', model: 'kestrel', ammo: 'bullets', mag: 30, rate: 0.11, damage: 16, pellets: 1, spread: 0.016, reload: 1.6,
+    id: 'hawk', name: 'HAWK', type: 'ASSAULT RIFLE', model: 'kestrel', slot: 3, ammo: 'bullets', mag: 30, rate: 0.11, damage: 16, pellets: 1, spread: 0.016, reload: 1.6,
     auto: true, kick: 0.6, sound: 'kestrel', pitch: 0.78, reloadSound: 'reload_big', fireAnim: 0.2, tracer: [1.0, 0.86, 0.55], maxAmmo: 320,
   },
   osprey: {
-    id: 'osprey', name: 'OSPREY', type: 'SNIPER RIFLE', model: 'lance', ammo: 'bullets', mag: 5, rate: 1.1, damage: 110, pellets: 1, spread: 0, reload: 2.0, pierce: true,
+    id: 'osprey', name: 'OSPREY', type: 'SNIPER RIFLE', model: 'lance', slot: 3, ammo: 'bullets', mag: 5, rate: 1.1, damage: 110, pellets: 1, spread: 0, reload: 2.0, pierce: true,
     auto: true, kick: 2.2, sound: 'breaker', pitch: 1.25, reloadSound: 'reload_big', fireAnim: 0.55, tracer: [1.0, 0.95, 0.75], maxAmmo: 320,
   },
   breaker: {
-    id: 'breaker', name: 'BREAKER', type: 'SHOTGUN', model: 'breaker', ammo: 'shells', mag: 6, rate: 0.82, damage: 10, pellets: 10, spread: 0.11, reload: 1.9,
+    id: 'breaker', name: 'BREAKER', type: 'SHOTGUN', model: 'breaker', slot: 4, ammo: 'shells', mag: 6, rate: 0.82, damage: 10, pellets: 10, spread: 0.11, reload: 1.9,
     auto: true, kick: 1.6, sound: 'breaker', reloadSound: 'reload_drum', fireAnim: 0.5, tracer: [1.0, 0.72, 0.45], maxAmmo: 60,
   },
   tempest: {
-    id: 'tempest', name: 'TEMPEST', type: 'MINIGUN', model: 'kestrel', ammo: 'bullets', mag: 150, rate: 0.038, damage: 6.5, pellets: 1, spread: 0.065, reload: 2.8, spin: 0.45,
+    id: 'tempest', name: 'TEMPEST', type: 'MINIGUN', model: 'kestrel', slot: 4, ammo: 'bullets', mag: 150, rate: 0.038, damage: 6.5, pellets: 1, spread: 0.065, reload: 2.8, spin: 0.45,
     auto: true, kick: 0.25, sound: 'kestrel', pitch: 1.2, vol: 0.6, reloadSound: 'reload_drum', fireAnim: 0.1, tracer: [1.0, 0.7, 0.4], maxAmmo: 320,
   },
   lance: {
-    id: 'lance', name: 'LANCE', type: 'RAIL RIFLE', model: 'lance', ammo: 'cells', mag: 4, rate: 1.05, damage: 150, pellets: 1, spread: 0, reload: 1.7, pierce: true,
+    id: 'lance', name: 'LANCE', type: 'RAIL RIFLE', model: 'lance', slot: 5, ammo: 'cells', mag: 4, rate: 1.05, damage: 150, pellets: 1, spread: 0, reload: 1.7, pierce: true,
     auto: true, kick: 2.0, sound: 'lance', reloadSound: 'reload_cell', fireAnim: 0.6, tracer: [0.6, 1.0, 0.98], maxAmmo: 40,
   },
+  uzi: {
+    id: 'uzi', name: 'MAMBA', type: 'UZI', model: 'hornet', slot: 2, ammo: 'bullets', mag: 32, rate: 0.052, damage: 7.5, pellets: 1, spread: 0.06, reload: 1.2,
+    auto: true, kick: 0.3, sound: 'kestrel', pitch: 1.3, vol: 0.65, reloadSound: 'reload_mag', fireAnim: 0.12, tracer: [1.0, 0.8, 0.5], maxAmmo: 320,
+  },
+  crossbow: {
+    id: 'crossbow', name: 'QUILL', type: 'CROSSBOW', model: 'lance', slot: 3, ammo: 'bolts', mag: 1, rate: 0.7, damage: 0, pellets: 1, spread: 0, reload: 0.9,
+    auto: true, kick: 0.8, sound: 'flare_throw', pitch: 1.6, vol: 0.8, reloadSound: 'reload_mag', fireAnim: 0.35, tracer: [0.9, 1.0, 0.7], maxAmmo: 40,
+    proj: { kind: 'bolt', r: 0, dmg: 85, speed: 42 },
+  },
+  laser: {
+    id: 'laser', name: 'PRISM', type: 'LASER', model: 'lance', slot: 5, ammo: 'none', mag: 60, rate: 0.045, damage: 4.6, pellets: 1, spread: 0, reload: 2.2,
+    auto: true, kick: 0.05, sound: 'zap', pitch: 1.7, vol: 0.35, sndGap: 0.09, reloadSound: 'reload_cell', fireAnim: 0.05, tracer: [2.4, 0.3, 0.35], maxAmmo: 0,
+  },
+  flamer: {
+    id: 'flamer', name: 'DRAGON', type: 'FLAMETHROWER', model: 'kestrel', slot: 6, ammo: 'fuel', mag: 100, rate: 0.04, damage: 0, pellets: 1, spread: 0.12, reload: 2.4,
+    auto: true, kick: 0.05, sound: 'fire_burst', pitch: 1.2, vol: 0.45, sndGap: 0.22, reloadSound: 'reload_drum', fireAnim: 0.05, tracer: [1.0, 0.6, 0.2], maxAmmo: 300,
+    proj: { kind: 'flame', r: 0, dmg: 5, speed: 13 },
+  },
+  paint: {
+    id: 'paint', name: 'SPLAT', type: 'PAINTBALL GUN', model: 'kestrel', slot: 6, ammo: 'none', mag: 20, rate: 0.13, damage: 0, pellets: 1, spread: 0.03, reload: 1.4,
+    auto: true, kick: 0.25, sound: 'flare_throw', pitch: 2.0, vol: 0.5, reloadSound: 'reload_mag', fireAnim: 0.14, tracer: [1, 1, 1], maxAmmo: 0,
+    proj: { kind: 'paint', r: 0, dmg: 6, speed: 26 },
+  },
+  mortar: {
+    id: 'mortar', name: 'ATLAS', type: 'MORTAR', model: 'breaker', slot: 7, ammo: 'grenades', mag: 3, rate: 1.0, damage: 0, pellets: 1, spread: 0, reload: 2.6,
+    auto: true, kick: 2.0, sound: 'flare_throw', pitch: 0.45, reloadSound: 'reload_drum', fireAnim: 0.6, tracer: [1.0, 0.7, 0.4], maxAmmo: 30,
+    proj: { kind: 'mortar', r: 3.3, dmg: 140 },
+  },
   thumper: {
-    id: 'thumper', name: 'THUMPER', type: 'GRENADE LAUNCHER', model: 'breaker', ammo: 'grenades', mag: 6, rate: 0.6, damage: 0, pellets: 1, spread: 0, reload: 2.2,
+    id: 'thumper', name: 'THUMPER', type: 'GRENADE LAUNCHER', model: 'breaker', slot: 7, ammo: 'grenades', mag: 6, rate: 0.6, damage: 0, pellets: 1, spread: 0, reload: 2.2,
     auto: true, kick: 1.4, sound: 'flare_throw', pitch: 0.75, reloadSound: 'reload_drum', fireAnim: 0.45, tracer: [1.0, 0.7, 0.4], maxAmmo: 30,
     proj: { kind: 'grenade', r: 2.1, dmg: 80 },
   },
   comet: {
-    id: 'comet', name: 'COMET', type: 'ROCKET LAUNCHER', model: 'lance', ammo: 'rockets', mag: 1, rate: 0.9, damage: 0, pellets: 1, spread: 0, reload: 1.5,
+    id: 'comet', name: 'COMET', type: 'ROCKET LAUNCHER', model: 'lance', slot: 7, ammo: 'rockets', mag: 1, rate: 0.9, damage: 0, pellets: 1, spread: 0, reload: 1.5,
     auto: true, kick: 2.6, sound: 'flare_throw', pitch: 0.55, reloadSound: 'reload_cell', fireAnim: 0.6, tracer: [1.0, 0.6, 0.3], maxAmmo: 12,
     proj: { kind: 'rocket', r: 2.9, dmg: 170, speed: 24 },
   },
 };
-export const GUN_ORDER: GunId[] = ['hornet', 'viper', 'wasp', 'kestrel', 'hawk', 'osprey', 'breaker', 'tempest', 'lance', 'thumper', 'comet'];
-/** Number-row key for each slot of GUN_ORDER: 1–9, 0, then minus. */
-export const GUN_KEYS = GUN_ORDER.map((_, i) => (i < 9 ? { code: `Digit${i + 1}`, label: String(i + 1) } : i === 9 ? { code: 'Digit0', label: '0' } : { code: 'Minus', label: '-' }));
+export const GUN_ORDER: GunId[] = [
+  'hornet', 'viper', 'wasp', 'kestrel', 'uzi', 'hawk', 'osprey', 'crossbow', 'breaker', 'tempest',
+  'lance', 'laser', 'flamer', 'paint', 'thumper', 'mortar', 'comet',
+];
+/** Number key shown for each gun of GUN_ORDER: its group, 1–7. */
+export const GUN_KEYS = GUN_ORDER.map((g) => ({ code: `Digit${GUNS[g].slot}`, label: String(GUNS[g].slot) }));
+export const GUN_SLOTS = 7;
 
 export interface FoeDef {
   hp: number;

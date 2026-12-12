@@ -50,7 +50,7 @@ export class Player {
   gun: GunId = 'hornet';
   lastGun: GunId = 'hornet';
   mag = Object.fromEntries(GUN_ORDER.map((g) => [g, g === 'hornet' ? 12 : 0])) as Record<GunId, number>;
-  ammo: Record<AmmoKind, number> = { none: 0, bullets: 0, shells: 0, cells: 0, grenades: 0, rockets: 0 };
+  ammo: Record<AmmoKind, number> = { none: 0, bullets: 0, shells: 0, cells: 0, grenades: 0, rockets: 0, bolts: 0, fuel: 0 };
   /** minigun barrel spin, 0..1 */
   spin = 0;
   gunState: GunState = 'ready';
@@ -209,6 +209,14 @@ export class Player {
     }
   }
 
+  /** Number key n: the first gun owned in group n, or the next one if a gun from that group is already out. */
+  selectSlot(n: number) {
+    const owned = GUN_ORDER.filter((g) => this.guns.has(g) && GUNS[g].slot === n);
+    if (!owned.length) return;
+    const cur = owned.indexOf(this.switchTo ?? this.gun);
+    this.selectGun(owned[(cur + 1) % owned.length]);
+  }
+
   cycleGun(dir: number) {
     const owned = GUN_ORDER.filter((g) => this.guns.has(g));
     if (owned.length < 2) return;
@@ -217,7 +225,7 @@ export class Player {
   }
 
   bestWithAmmo(): GunId {
-    const pref: GunId[] = ['lance', 'osprey', 'tempest', 'breaker', 'hawk', 'kestrel', 'wasp', 'viper', 'hornet'];
+    const pref: GunId[] = ['lance', 'osprey', 'tempest', 'breaker', 'crossbow', 'hawk', 'flamer', 'uzi', 'kestrel', 'wasp', 'laser', 'viper', 'hornet'];
     for (const g of pref) if (this.guns.has(g) && this.hasAmmo(g) && g !== this.gun) return g;
     return 'hornet';
   }
