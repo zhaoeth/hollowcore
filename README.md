@@ -24,6 +24,8 @@ Rolling makes you untouchable for a moment, so when you can't get out of the way
 - **Rooms are built, not rolled**: about fifty hand-made interiors, turned and mirrored, sit among the generated ones, and every fighting room has cover.
 - **Guns come early**: the kestrel waits by the first lift, the breaker in the first fight, the lance on floor 2.
 - **Arsenal Edition: 17 guns** in 7 groups on the number keys: **1** HORNET pistol · VIPER magnum · WASP machine pistol — **2** KESTREL SMG · MAMBA uzi — **3** HAWK assault rifle · OSPREY sniper rifle · QUILL crossbow — **4** BREAKER shotgun · TEMPEST minigun — **5** LANCE rail rifle · PRISM laser — **6** DRAGON flamethrower · SPLAT paintball gun (stuns) — **7** THUMPER grenade launcher · ATLAS mortar (lands on the marked spot, over walls) · COMET rocket launcher. New guns turn up on floors 1–4.
+- **Every gun looks different**: the 13 guns without a hand-made model get one built in code (`src/render/gunkit.ts`), in Rin's hand and on the floor.
+- **Black market**: a neon kiosk stands by the lift at the start of every floor. Stand at it and press **B** (controller: D-pad ▲, touch: tap the prompt) to buy guns, ammo, med kits and armour, or sell guns and ammo for half price. Credits (¤) come from kills and cleared rooms.
 
 ## Run it locally
 

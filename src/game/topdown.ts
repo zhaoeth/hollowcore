@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { type Actor, reach, setWorldQuat } from '../render/cast';
 import type { FrameView, Renderer } from '../render/renderer';
 import type { Anim, Frame } from '../render/sprites';
-import { GUN_MODELS, GUNS, type GunId, type GunModel } from '../data/defs';
+import { GUN_MODELS, GUN_ORDER, GUNS, type GunId, type GunModel } from '../data/defs';
+import { GUN_LOOKS } from '../render/gunkit';
+
+const GUN_BONES: string[] = [...new Set<string>([...GUN_MODELS, ...GUN_ORDER])];
+/** Muzzle point of a gun in hand space: its own model's, or the original model's it is held like. */
+const muzzleOf = (g: GunId) => GUN_LOOKS[g]?.muzzle ?? HOLD[GUNS[g].model].m;
 import { type Foe, STRIDE, tierOf } from './foes';
 import type { Game } from './game';
 import { poseExtra } from './pose_extra';
@@ -328,6 +333,9 @@ export class TopDown {
   private mvz = 1;
   private dt = 0;
   private gun: GunModel = 'hornet';
+  /** bone of the gun model shown in Rin's hand */
+  private gunBone = 'hornet';
+  private muz: V3 = [0, 0, 0];
   private low = 0;
   private kickK = 0;
   private lastX = 0;
@@ -460,7 +468,10 @@ export class TopDown {
       a.group.scale.setScalar(this.modelScale);
       a.paint.uniforms.uFlash.value = p.hurtT > 0.8 ? 0.45 : 0;
       const shown = GUNS[p.gun].model;
-      for (const k of GUN_MODELS) a.bone[k]?.scale.setScalar(k === shown ? 1 : 0);
+      const bone = a.bone[p.gun] ? p.gun : shown;
+      for (const k of GUN_BONES) a.bone[k]?.scale.setScalar(k === bone ? 1 : 0);
+      this.gunBone = bone;
+      this.muz = a.bone[p.gun] ? muzzleOf(p.gun) : HOLD[shown].m;
       a.group.updateMatrixWorld(true);
       const vp = p.viewPose();
       this.gun = shown;
@@ -472,7 +483,7 @@ export class TopDown {
       const G = g.fx.gun;
       G.on = p.alive && !!this.muzzle;
       if (G.on && this.muzzle) {
-        a.bone[shown].getWorldQuaternion(_qg);
+        a.bone[bone].getWorldQuaternion(_qg);
         _d.set(0, 0, 1).applyQuaternion(_qg);
         G.x = this.muzzle.x;
         G.y = this.muzzle.y;
@@ -553,18 +564,19 @@ export class TopDown {
     setWorldQuat(B.hand_R, _qp);
     reach(a, 'upperarm_L', 'forearm_L', 'hand_L', at(a, rx + ox, ry + oy * cp - oz * sp, rz + oy * sp + oz * cp), pole(a, h.pl[0], h.pl[1], h.pl[2]));
     setWorldQuat(B.hand_L, _qp);
-    this.muzzle = B[this.gun].localToWorld((this.muzzle ?? new THREE.Vector3()).set(h.m[0], h.m[1], h.m[2]));
+    this.muzzle = B[this.gunBone].localToWorld((this.muzzle ?? new THREE.Vector3()).set(this.muz[0], this.muz[1], this.muz[2]));
   }
 
   muzzleAt(gun: GunId, x: number, z: number, yaw: number, back: number, out: { x: number; y: number; z: number }) {
     const h = HOLD[GUNS[gun].model];
+    const mz = muzzleOf(gun);
     const s = this.modelScale;
-    const lx = (h.r[0] + h.m[0]) * s;
-    const lz = (h.r[2] + h.m[2] - back * h.port) * s;
+    const lx = (h.r[0] + mz[0]) * s;
+    const lz = (h.r[2] + mz[2] - back * h.port) * s;
     const c = -Math.cos(yaw);
     const sn = -Math.sin(yaw);
     out.x = x + lx * c + lz * sn;
-    out.y = (h.r[1] + h.m[1]) * s;
+    out.y = (h.r[1] + mz[1]) * s;
     out.z = z - lx * sn + lz * c;
     return out;
   }
@@ -591,8 +603,8 @@ export class TopDown {
     a.group.position.x -= _m.x;
     a.group.position.z -= _m.z;
     a.group.updateMatrixWorld(true);
-    const m = HOLD[this.gun].m;
-    this.muzzle = B[this.gun].localToWorld((this.muzzle ?? new THREE.Vector3()).set(m[0], m[1], m[2]));
+    const m = this.muz;
+    this.muzzle = B[this.gunBone].localToWorld((this.muzzle ?? new THREE.Vector3()).set(m[0], m[1], m[2]));
   }
 
   private poseFallen(a: Actor, t: number) {

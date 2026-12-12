@@ -160,6 +160,8 @@ export interface FloorPlan {
   decals: Decal[];
   props: PropSpot[];
   pickups: PickupSpot[];
+  /** black-market kiosk near the arrival lift: position and facing */
+  market?: { x: number; z: number; yaw: number };
   start: { x: number; z: number; yaw: number };
   exit: { x: number; z: number; room: number };
   boss: boolean;

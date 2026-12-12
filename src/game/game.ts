@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Rng, hashSeed } from '../core/rng';
-import { DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
+import { AMMO_PACK, DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUN_PRICE, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
 import { FLOORS, isBossFloor, themeFor, type Theme } from '../data/themes';
 import { generateFloor } from '../gen/dungeon';
 import type { GunView, WorldAtlas } from '../render/assets';
@@ -26,6 +26,8 @@ export interface GameInput extends MoveInput {
   arc?: boolean;
   flare?: boolean;
   over?: boolean;
+  /** open the black market (when standing at the kiosk) */
+  market?: boolean;
   reload: boolean;
   weapon: GunId | null;
   /** number key 1–7 pressed this frame (0 = none) */
@@ -46,7 +48,8 @@ export type GameEvent =
   | { type: 'won' }
   | { type: 'boss'; on: boolean }
   | { type: 'chain'; n: number }
-  | { type: 'radio'; line: string; delay?: number; ttl?: number };
+  | { type: 'radio'; line: string; delay?: number; ttl?: number }
+  | { type: 'market' };
 
 interface Pickup {
   kind: PickupKind;
@@ -112,10 +115,7 @@ export const PICK_GUN: Partial<Record<PickupKind, GunId>> = {
 };
 /** Pickups without a 3D model of their own borrow one. */
 const PK_LOOK: Partial<Record<PickupKind, PickupKind>> = {
-  wViper: 'wKestrel', wWasp: 'wKestrel', wHawk: 'wKestrel', wOsprey: 'wLance', wTempest: 'wBreaker',
-  wThumper: 'wBreaker', wComet: 'wLance', ammoGrenades: 'ammoShells', ammoRockets: 'ammoCells',
-  wUzi: 'wKestrel', wCrossbow: 'wLance', wLaser: 'wLance', wFlamer: 'wKestrel', wPaint: 'wKestrel', wMortar: 'wBreaker',
-  ammoBolts: 'ammoBullets', ammoFuel: 'ammoCells',
+  ammoGrenades: 'ammoShells', ammoRockets: 'ammoCells', ammoBolts: 'ammoBullets', ammoFuel: 'ammoCells',
 };
 
 const PAINT: [number, number, number][] = [
@@ -126,6 +126,15 @@ const PAINT: [number, number, number][] = [
   [2.4, 0.7, 0.1],
   [1.2, 0.3, 2.4],
 ];
+
+export interface MarketOffer {
+  id: string;
+  name: string;
+  kind: string;
+  price: number;
+  /** can be bought / sold right now */
+  ok: boolean;
+}
 
 interface Round {
   kind: ProjDef['kind'];
@@ -254,6 +263,10 @@ export class Game implements FoeWorld {
   readonly warns: { x: number; z: number; r: number; t: number; life: number; kind: 'strike' | 'fire' }[] = [];
   private quakes: { x: number; z: number; t: number; max: number; dmg: number; hit: boolean; spokes: number[]; next: number[] }[] = [];
   readonly rounds: Round[] = [];
+  /** black-market kiosk on this floor */
+  market: { x: number; z: number; yaw: number } | null = null;
+  /** Rin is standing at the kiosk */
+  nearMarket = false;
   readonly flares: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number }[] = [];
   chain = 0;
   chainT = 0;
@@ -584,6 +597,8 @@ export class Game implements FoeWorld {
       }
     }
     this.pickups = plan.pickups.map((p) => ({ kind: p.kind, x: p.x, z: p.z, taken: false, t: Math.random() * 6 }));
+    this.market = plan.market ?? null;
+    this.nearMarket = false;
     const p = this.player;
     p.x = plan.start.x;
     p.z = plan.start.z;
@@ -680,6 +695,11 @@ export class Game implements FoeWorld {
         this.fx.dust(p.x, p.z, 4, 0.22, 1.6, -p.dashX * 1.5, -p.dashZ * 1.5);
       }
       this.takePickups();
+      const mk = this.market;
+      const was = this.nearMarket;
+      this.nearMarket = !!mk && Math.hypot(mk.x - p.x, mk.z - p.z) < 1.8;
+      if (this.nearMarket && !was) this.sfx('ui_tap', mk!.x, mk!.z, 0.6);
+      if (this.nearMarket && inp.market) this.events.push({ type: 'market' });
       const nan = p.imp('nanite');
       if (nan && p.hp < p.maxHp * 0.5 && this.time - p.lastHurt > 3) p.hp = Math.min(p.maxHp * 0.5, p.hp + 2.5 * nan * dt);
     } else {
@@ -1212,6 +1232,7 @@ export class Game implements FoeWorld {
     this.chainT = 2.8;
     this.stats.chain = Math.max(this.stats.chain, this.chain);
     this.score += Math.round(f.def.score * (1 + 0.1 * Math.min(30, this.chain - 1)) * (f.champion ? 3 : 1));
+    p.credits += Math.max(2, Math.round(f.def.score / 10)) * (f.champion ? 3 : f.elite ? 2 : 1);
     this.stats.score = this.score;
     if (this.chain >= 2) this.events.push({ type: 'chain', n: this.chain });
     if (this.od < 1) {
@@ -2170,6 +2191,7 @@ export class Game implements FoeWorld {
       else this.events.push({ type: 'banner', title: blitz ? 'BLITZ BONUS' : 'SECTOR CLEAR', tone: 'ok', sub: blitz ? `${Math.ceil(this.evT[room.id])} S TO SPARE` : undefined });
       if (room.role === 'generator' && !done) this.radio('gen_one', 1, 10, 0);
     }
+    if (!quiet) this.player.credits += room.kind === 'boss' ? 150 : 15;
     if (room.role === 'holdout') {
       this.score += 750;
       this.dropBoost(room.cx - 1.2, room.cz);
@@ -2181,6 +2203,97 @@ export class Game implements FoeWorld {
     this.evT[room.id] = 0;
     this.drops(room);
     this.tryLift(room.id === this.plan.exit.room);
+  }
+
+  /** What the black market offers right now. */
+  marketOffers(): { buy: MarketOffer[]; sell: MarketOffer[] } {
+    const p = this.player;
+    const buy: MarketOffer[] = [];
+    const sell: MarketOffer[] = [];
+    const ammoKinds = new Set<Exclude<AmmoKind, 'none'>>();
+    for (const g of GUN_ORDER) {
+      const d = GUNS[g];
+      if (d.ammo !== 'none' && p.guns.has(g)) ammoKinds.add(d.ammo);
+      if (g === 'hornet') continue;
+      const price = GUN_PRICE[g];
+      if (!p.guns.has(g)) buy.push({ id: 'gun:' + g, name: d.name, kind: d.type, price, ok: p.credits >= price });
+      else sell.push({ id: 'gun:' + g, name: d.name, kind: d.type, price: Math.floor(price / 2), ok: true });
+    }
+    buy.push({ id: 'heal', name: 'MED KIT', kind: '+40 HEALTH', price: 35, ok: p.credits >= 35 && p.hp < p.maxHp });
+    buy.push({ id: 'armor', name: 'ARMOR PLATE', kind: '+40 ARMOR', price: 40, ok: p.credits >= 40 && p.armor < 100 });
+    for (const k of ammoKinds) {
+      const pack = AMMO_PACK[k];
+      const max = Math.max(...GUN_ORDER.filter((g) => GUNS[g].ammo === k).map((g) => GUNS[g].maxAmmo));
+      buy.push({ id: 'ammo:' + k, name: pack.name, kind: `AMMO ×${pack.n}`, price: pack.price, ok: p.credits >= pack.price && p.ammo[k] < max });
+    }
+    for (const k of Object.keys(AMMO_PACK) as Exclude<AmmoKind, 'none'>[]) {
+      const pack = AMMO_PACK[k];
+      if (p.ammo[k] >= pack.n) sell.push({ id: 'ammo:' + k, name: pack.name, kind: `AMMO ×${pack.n} · YOU HAVE ${p.ammo[k]}`, price: Math.floor(pack.price / 2), ok: true });
+    }
+    return { buy, sell };
+  }
+
+  /** Buy (sell = false) or sell an offer; returns the line to show (starting with '!' when it could not be done). */
+  marketDeal(id: string, sell: boolean): string {
+    const poor = '!NOT ENOUGH CREDITS';
+    const p = this.player;
+    const [what, arg] = id.split(':');
+    if (what === 'gun') {
+      const g = arg as GunId;
+      const d = GUNS[g];
+      if (sell) {
+        if (!p.guns.has(g) || g === 'hornet') return "!CAN'T SELL THAT";
+        p.guns.delete(g);
+        p.mag[g] = 0;
+        if (p.gun === g || p.switchTo === g) {
+          p.switchTo = null;
+          p.gun = p.bestWithAmmo();
+          p.gunState = 'ready';
+        }
+        p.credits += Math.floor(GUN_PRICE[g] / 2);
+        return `SOLD ${d.name}`;
+      }
+      if (p.guns.has(g)) return '!YOU ALREADY HAVE IT';
+      if (p.credits < GUN_PRICE[g]) return poor;
+      p.credits -= GUN_PRICE[g];
+      p.guns.add(g);
+      p.mag[g] = p.magSize(g);
+      if (d.ammo !== 'none') p.ammo[d.ammo] = Math.min(d.maxAmmo, p.ammo[d.ammo] + d.mag * 2);
+      p.selectGun(g);
+      return `BOUGHT ${d.name} · KEY ${GUN_KEYS[GUN_ORDER.indexOf(g)].label}`;
+    }
+    if (what === 'ammo') {
+      const k = arg as Exclude<AmmoKind, 'none'>;
+      const pack = AMMO_PACK[k];
+      if (sell) {
+        if (p.ammo[k] < pack.n) return '!NOT ENOUGH TO SELL';
+        p.ammo[k] -= pack.n;
+        p.credits += Math.floor(pack.price / 2);
+        return `SOLD ${pack.n} ${pack.name}`;
+      }
+      const max = Math.max(...GUN_ORDER.filter((g) => GUNS[g].ammo === k).map((g) => GUNS[g].maxAmmo));
+      if (p.ammo[k] >= max) return '!AMMO IS FULL';
+      if (p.credits < pack.price) return poor;
+      p.credits -= pack.price;
+      p.ammo[k] = Math.min(max, p.ammo[k] + pack.n);
+      return `BOUGHT ${pack.n} ${pack.name}`;
+    }
+    if (sell) return "!CAN'T SELL THAT";
+    if (what === 'heal') {
+      if (p.hp >= p.maxHp) return '!HEALTH IS FULL';
+      if (p.credits < 35) return poor;
+      p.credits -= 35;
+      p.heal(40);
+      return 'PATCHED UP';
+    }
+    if (what === 'armor') {
+      if (p.armor >= 100) return '!ARMOR IS FULL';
+      if (p.credits < 40) return poor;
+      p.credits -= 40;
+      p.armor = Math.min(100, p.armor + 40);
+      return 'ARMOR ON';
+    }
+    return "!CAN'T DO THAT";
   }
 
   private usesAmmo(k: AmmoKind) {
@@ -2405,6 +2518,19 @@ export class Game implements FoeWorld {
       if (dx * fx + dz * fz < -rad - 1) return false;
       return dx * dx + dz * dz < 70 * 70;
     };
+    const mk = this.market;
+    if (mk && td && r.cast?.has('mk_kiosk') && visible(mk.x, mk.z, 1.5)) {
+      const m = r.cast.take('mk_kiosk');
+      m.group.position.set(mk.x, 0, mk.z);
+      // face the top-down camera so its neon front shows; the roof sign is seen from any side
+      m.group.rotation.set(0, this.td ? 0 : mk.yaw, 0);
+      m.group.scale.setScalar(1.25);
+      m.paint.uniforms.uFlash.value = this.nearMarket ? 0.12 + 0.06 * Math.sin(this.time * 5) : 0;
+      if (m.xray) m.xray.visible = false;
+      m.group.updateMatrixWorld(true);
+      r.shadows.add(mk.x, mk.z, 0.75, 0.6);
+      this.fx.flash(mk.x, 1.9, mk.z, 0.4, 1.6, 0.9, 3.2, 0.05);
+    }
     for (const pk of this.pickups) {
       if (pk.taken || !visible(pk.x, pk.z, 1)) continue;
       if (pk.kind in BOOST_COL) {
@@ -2416,6 +2542,8 @@ export class Game implements FoeWorld {
         continue;
       }
       const lookAs = PK_LOOK[pk.kind] ?? pk.kind;
+      // weapon pickups without a model of their own (first-person mode) fall back to a similar gun's sprite
+      const spriteAs = PICK_GUN[pk.kind] && !A['pick_' + lookAs] ? (({ hornet: 'wKestrel', kestrel: 'wKestrel', breaker: 'wBreaker', lance: 'wLance' }) as Record<string, string>)[GUNS[PICK_GUN[pk.kind]!].model] : lookAs;
       if (td && r.cast?.has('pk_' + lookAs)) {
         pk.t += 0.016;
         const m = r.cast.take('pk_' + lookAs);
@@ -2428,7 +2556,7 @@ export class Game implements FoeWorld {
         r.shadows.add(pk.x, pk.z, 0.42, 0.55);
         continue;
       }
-      const a = A['pick_' + lookAs];
+      const a = A['pick_' + spriteAs];
       if (!a) continue;
       pk.t += 0.016;
       r.sprites.draw({ x: pk.x, y: 0.06 + Math.sin(this.time * 2.2 + pk.t) * 0.04, z: pk.z, frame: a.frames[0], flash: 0.08 + 0.08 * Math.sin(this.time * 4 + pk.t) });

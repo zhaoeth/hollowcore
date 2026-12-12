@@ -39,6 +39,7 @@ export class Hud {
   padKind: 'xbox' | 'ps' = 'xbox';
   onReload: () => void = () => {};
   onGun: (i: number) => void = () => {};
+  onMarket: () => void = () => {};
   onPause: () => void = () => {};
 
   constructor(private faces: Faces | null) {
@@ -46,9 +47,10 @@ export class Hud {
       <div class="hud">
         <div class="where">
           <div class="floor num">B1</div>
-          <div class="zone"><span class="tag zname">DROWNED MARKET</span><span class="obj">FIND THE LIFT DOWN</span><span class="scoreline"><span class="tag">SCORE</span><span class="num score">000000</span></span></div>
+          <div class="zone"><span class="tag zname">DROWNED MARKET</span><span class="obj">FIND THE LIFT DOWN</span><span class="scoreline"><span class="tag">SCORE</span><span class="num score">000000</span><span class="tag">¤</span><span class="num credits">0</span></span></div>
         </div>
         <div class="panel radar"><canvas></canvas><span class="north">N</span></div>
+        <div class="mprompt"><span class="mk">B</span><span>BLACK MARKET</span></div>
         <div class="panel pausebtn"><i></i><i></i></div>
         <div class="lockinfo panel"></div>
         <div class="bossbar"><div class="nm"><span class="tag bname">MATRIARCH ECHO</span><span class="tag bpct"></span></div><div class="track"><i></i></div></div>
@@ -119,6 +121,9 @@ export class Hud {
       feed: q('.feed'),
       north: q('.radar .north'),
       score: q('.where .score'),
+      credits: q('.where .credits'),
+      mprompt: q('.mprompt'),
+      mkey: q('.mprompt .mk'),
       chain: q('.chainbox'),
       chainN: q('.chainbox .cn'),
       chainBar: q('.chainbox .ct i'),
@@ -143,6 +148,10 @@ export class Hud {
         this.onGun(i);
       });
       this.el.chips.appendChild(c);
+    });
+    this.el.mprompt.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.onMarket();
     });
     q('.arms').addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('.chip')) return;
@@ -266,6 +275,16 @@ export class Hud {
       s.root.classList.toggle('ready', k >= 1);
     });
     el.score.textContent = String(g.score).padStart(6, '0');
+    const cr = String(p.credits);
+    if (el.credits.textContent !== cr) {
+      el.credits.textContent = cr;
+      el.credits.classList.remove('pop');
+      void el.credits.offsetWidth;
+      el.credits.classList.add('pop');
+    }
+    el.mprompt.classList.toggle('on', g.nearMarket && p.alive);
+    const mk = this.device === 'touch' ? 'TAP' : this.device === 'pad' ? (this.padKind === 'ps' ? 'D-PAD ▲' : 'D-PAD ▲') : 'B';
+    if (el.mkey.textContent !== mk) el.mkey.textContent = mk;
     const chainOn = g.chain >= 2 && g.chainT > 0;
     el.chain.classList.toggle('on', chainOn);
     if (chainOn) {

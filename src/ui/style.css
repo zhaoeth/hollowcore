@@ -486,6 +486,48 @@ body.touch .skills {
   opacity: 1;
   font-size: calc(var(--u) * 0.6);
 }
+.where .credits {
+  font-size: calc(var(--u) * 1.05);
+  color: #ffd36a;
+  display: inline-block;
+}
+.where .credits.pop {
+  animation: credpop 0.35s ease-out;
+}
+@keyframes credpop {
+  0% { transform: scale(1.5); color: #fff6c8; }
+  100% { transform: scale(1); }
+}
+.hud .mprompt {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  font-size: 14px;
+  color: #b8ffd8;
+  background: rgba(4, 18, 14, 0.82);
+  border: 1px solid #3cffa0;
+  box-shadow: 0 0 18px rgba(60, 255, 160, 0.35);
+  pointer-events: auto;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+.hud .mprompt.on {
+  display: flex;
+}
+.hud .mprompt .mk {
+  background: #3cffa0;
+  color: #021008;
+  padding: 2px 8px;
+  letter-spacing: 0.1em;
+}
 .where .score {
   font-size: calc(var(--u) * 1.05);
   letter-spacing: 0.1em;
@@ -1774,5 +1816,93 @@ body.upright .screen:not(#title) {
   }
   body.upright #howto .menu {
     margin-top: 16px;
+  }
+}
+
+#market .head {
+  color: #3cffa0;
+  text-shadow: 0 0 18px rgba(60, 255, 160, 0.5);
+}
+#market .mkwallet {
+  font-family: var(--mono);
+  font-size: 22px;
+  color: #ffd36a;
+  margin: 6px 0 14px;
+  letter-spacing: 0.1em;
+}
+#market .mkcols {
+  display: flex;
+  gap: 22px;
+  width: min(940px, 94vw);
+  max-height: 58vh;
+}
+#market .mkcol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+#market .mkh {
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  font-size: 13px;
+  color: var(--gdim);
+  margin-bottom: 8px;
+}
+#market .mkh small {
+  letter-spacing: 0.15em;
+  margin-left: 8px;
+  opacity: 0.7;
+}
+#market .mklist {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+}
+#market .mkrow {
+  padding: 8px 14px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+#market .mkrow .mkn small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  opacity: 0.6;
+  margin-top: 2px;
+  font-weight: 600;
+}
+#market .mkrow .mkp {
+  font-family: var(--mono);
+  color: #ffd36a;
+  letter-spacing: 0.05em;
+  font-size: 15px;
+}
+#market .mkrow.no {
+  opacity: 0.38;
+}
+#market .mkempty {
+  font-family: var(--mono);
+  opacity: 0.5;
+  padding: 10px;
+}
+#market .mkmsg {
+  min-height: 22px;
+  margin: 12px 0 4px;
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  color: #3cffa0;
+}
+#market .mkmsg.bad {
+  color: #ff7a6a;
+}
+@media (max-width: 700px) {
+  #market .mkcols {
+    flex-direction: column;
+    max-height: 64vh;
+    overflow-y: auto;
   }
 }

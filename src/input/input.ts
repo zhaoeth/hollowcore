@@ -377,6 +377,7 @@ export class Input {
     let arc = this.took('KeyQ') || this.took('Arc');
     let flare = this.took('KeyE') || this.took('Flare');
     let over = this.took('KeyF') || this.took('Over');
+    let market = this.took('KeyB') || this.took('Market');
 
     if (this.stick) {
       const R = 56;
@@ -450,6 +451,7 @@ export class Input {
       if (edge(4)) arc = true;
       if (edge(5)) flare = true;
       if (edge(1)) over = true;
+      if (edge(12) || edge(8)) market = true;
       if (edge(9)) this.onPause();
       this.padPrev = pad.b.slice();
       break;
@@ -479,6 +481,7 @@ export class Input {
       arc,
       flare,
       over,
+      market,
       assist,
       autoFire: this.device === 'touch' && s.autoFire && !this.topdown,
       aim,

@@ -228,11 +228,23 @@ export class Cast {
       kinds.map(async (k) => {
         const gltf = await loader.loadAsync(`${base}${k}.glb`).catch(() => null);
         if (!gltf) return;
-        this.templates[k] = this.rig(k, gltf.scene.getObjectByName(k) ?? gltf.scene.children[0]);
+        const root = gltf.scene.getObjectByName(k) ?? gltf.scene.children[0];
+        this.beforeRig?.(k, root);
+        this.templates[k] = this.rig(k, root);
         this.pool[k] = [];
         this.used[k] = 0;
       }),
     );
+  }
+
+  /** Called on each loaded model before it is rigged, to add parts to it. */
+  beforeRig: ((kind: string, root: THREE.Object3D) => void) | null = null;
+
+  /** Register a model built in code (a group holding mesh nodes named `${kind}_part`). */
+  addTemplate(kind: string, root: THREE.Object3D) {
+    this.templates[kind] = this.rig(kind, root);
+    this.pool[kind] = [];
+    this.used[kind] = 0;
   }
 
   has(kind: string) {

@@ -2,7 +2,13 @@ import { readPad } from '../input/pad';
 import type { ImplantDef } from '../data/defs';
 import { saveSettings, type Settings } from '../input/input';
 
-export type ScreenId = 'loading' | 'title' | 'pause' | 'settings' | 'howto' | 'implant' | 'dead' | 'won';
+export type ScreenId = 'loading' | 'title' | 'pause' | 'settings' | 'howto' | 'implant' | 'dead' | 'won' | 'market';
+
+export interface MarketView {
+  credits: number;
+  buy: { id: string; name: string; kind: string; price: number; ok: boolean }[];
+  sell: { id: string; name: string; kind: string; price: number; ok: boolean }[];
+}
 
 const h = (html: string) => {
   const t = document.createElement('template');
@@ -80,24 +86,30 @@ export class Screens {
       `<div class="screen" id="pause"><div class="eyebrow">RUN HELD</div><h2 class="head">PAUSED</h2>
         <div class="menu">${btn('RESUME', 'resume')}${btn('SETTINGS', 'settings')}${btn('HOW TO PLAY', 'howto')}${btn('QUIT TO TITLE', 'quit')}</div></div>`,
     );
+    this.add(
+      'market',
+      `<div class="screen" id="market"><h2 class="head">BLACK MARKET</h2><div class="mkwallet">¤ <b>0</b></div>
+        <div class="mkcols"><div class="mkcol"><div class="mkh">BUY</div><div class="mklist mkbuy"></div></div><div class="mkcol"><div class="mkh">SELL <small>HALF PRICE</small></div><div class="mklist mksell"></div></div></div>
+        <div class="mkmsg"></div><div class="menu">${btn('LEAVE', 'mk_leave')}</div></div>`,
+    );
     this.add('settings', `<div class="screen" id="settings"><h2 class="head">SETTINGS</h2><div class="settings"></div><div class="menu">${btn('BACK', 'back')}</div></div>`);
     const controls = this.topdown
       ? `<span>TOUCH</span><span>Left thumb: move. Right thumb: drag to aim and fire.</span>
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · aim with the mouse · click fire · Shift, Space or right click roll</span>
-          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause</span>
+          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause · B black market (at the kiosk)</span>
           <span class="kb">XBOX PAD</span><span class="kb">Left stick move · right stick aim · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
-          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
+          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause · D-pad ▲ black market</span>
           <span class="kb">PS5 PAD</span><span class="kb">Left stick move · right stick aim · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>
-          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause</span>`
+          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause · D-pad ▲ black market</span>`
       : `<span>TOUCH</span><span>Left thumb: move. Right side: drag to look. FIRE: hold to shoot.</span>
           <span></span><span>ROLL dodges · ARC, FLARE and OD cast · tap the gun panel to reload, its numbers to swap guns</span>
           <span class="kb">KEYBOARD</span><span class="kb">WASD move · mouse look · click fire · Shift or Space roll</span>
-          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause</span>
+          <span class="kb"></span><span class="kb">Q arc · E flare · F overdrive · R reload · 1–7 pick a gun group (press again for the next gun in it) or wheel swaps guns · Esc pause · B black market (at the kiosk)</span>
           <span class="kb">XBOX PAD</span><span class="kb">Sticks move and look · RT fire · A or LT roll · X reload · Y or D-pad ◀ ▶ swap guns</span>
-          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause</span>
+          <span class="kb"></span><span class="kb">LB arc · RB flare · B overdrive · Start pause · D-pad ▲ black market</span>
           <span class="kb">PS5 PAD</span><span class="kb">Sticks move and look · R2 fire · ✕ or L2 roll · □ reload · △ or D-pad ◀ ▶ swap guns</span>
-          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause</span>`;
+          <span class="kb"></span><span class="kb">L1 arc · R1 flare · ○ overdrive · Options pause · D-pad ▲ black market</span>`;
     this.add(
       'howto',
       `<div class="screen" id="howto"><h2 class="head">HOW TO PLAY</h2>
@@ -270,12 +282,23 @@ export class Screens {
     for (const x of Array.from(el.querySelectorAll('.focus'))) x.classList.remove('focus');
     const f = items[this.focus];
     if (f) f.classList.add('focus');
+    if (f && this.current === 'market') f.scrollIntoView({ block: 'nearest' });
   }
 
   private move(dy: number, dx: number) {
     const items = this.items();
     if (!items.length) return;
-    if (this.current === 'implant') {
+    if (this.current === 'market' && dx) {
+      const el = this.get('market');
+      const buy = Array.from(el.querySelectorAll('.mkbuy .btn'));
+      const sell = Array.from(el.querySelectorAll('.mksell .btn'));
+      const cur = items[this.focus];
+      const inBuy = buy.indexOf(cur);
+      const inSell = sell.indexOf(cur);
+      const to = dx > 0 && inBuy >= 0 && sell.length ? sell[Math.min(inBuy, sell.length - 1)] : dx < 0 && inSell >= 0 && buy.length ? buy[Math.min(inSell, buy.length - 1)] : null;
+      if (!to) return;
+      this.focus = items.indexOf(to as HTMLElement);
+    } else if (this.current === 'implant') {
       const d = dx || dy;
       this.focus = (this.focus + d + items.length) % items.length;
     } else if (dx && this.current === 'settings' && this.focus < this.rows.length) {
@@ -304,6 +327,38 @@ export class Screens {
     if (performance.now() - this.shownAt < 250) return;
     if (this.current === 'settings' || this.current === 'howto') this.onAct('back');
     else if (this.current === 'pause') this.onAct('resume');
+    else if (this.current === 'market') this.mkLeave?.();
+  }
+
+  private mkDeal: ((id: string, sell: boolean) => void) | null = null;
+  private mkLeave: (() => void) | null = null;
+
+  /** Open the black market. */
+  market(v: MarketView, deal: (id: string, sell: boolean) => void, leave: () => void) {
+    this.mkDeal = deal;
+    this.mkLeave = leave;
+    this.fillMarket(v, '');
+    this.show('market');
+  }
+
+  /** Redraw the black market after a deal, keeping the highlighted row. */
+  refreshMarket(v: MarketView, msg: string, good: boolean) {
+    const keep = this.focus;
+    this.fillMarket(v, msg, good);
+    this.focus = Math.min(keep, this.items().length - 1);
+    this.paint();
+  }
+
+  private fillMarket(v: MarketView, msg: string, good = true) {
+    const el = this.get('market');
+    (el.querySelector('.mkwallet b') as HTMLElement).textContent = String(v.credits);
+    const row = (o: MarketView['buy'][number], side: 'buy' | 'sell') =>
+      `<div class="btn mkrow${o.ok ? '' : ' no'}" data-act="mk:${side}:${o.id}"><span class="mkn">${o.name}<small>${o.kind}</small></span><span class="mkp">${side === 'sell' ? '+' : ''}¤${o.price}</span></div>`;
+    (el.querySelector('.mkbuy') as HTMLElement).innerHTML = v.buy.map((o) => row(o, 'buy')).join('') || '<div class="mkempty">SOLD OUT</div>';
+    (el.querySelector('.mksell') as HTMLElement).innerHTML = v.sell.map((o) => row(o, 'sell')).join('') || '<div class="mkempty">NOTHING TO SELL</div>';
+    const m = el.querySelector('.mkmsg') as HTMLElement;
+    m.textContent = msg;
+    m.classList.toggle('bad', !good);
   }
 
   private pickCard(i: number) {
@@ -314,6 +369,16 @@ export class Screens {
   private choose(b: HTMLElement) {
     const act = b.dataset.act;
     if (!act) return;
+    if (act.startsWith('mk:')) {
+      const [, side, ...rest] = act.split(':');
+      this.mkDeal?.(rest.join(':'), side === 'sell');
+      return;
+    }
+    if (act === 'mk_leave') {
+      this.onSound('ui_ok');
+      this.mkLeave?.();
+      return;
+    }
     this.onSound('ui_ok');
     if (act.startsWith('implant:')) {
       const pick = this.implantPick;

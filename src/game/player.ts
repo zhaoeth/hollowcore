@@ -53,6 +53,8 @@ export class Player {
   ammo: Record<AmmoKind, number> = { none: 0, bullets: 0, shells: 0, cells: 0, grenades: 0, rockets: 0, bolts: 0, fuel: 0 };
   /** minigun barrel spin, 0..1 */
   spin = 0;
+  /** black-market money (¤) */
+  credits = 0;
   gunState: GunState = 'ready';
   gunT = 0;
   fireCd = 0;

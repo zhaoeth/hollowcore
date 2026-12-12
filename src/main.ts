@@ -8,7 +8,7 @@ import { AudioEngine } from './audio/audio';
 import { Radio, RADIO_LINES } from './audio/radio';
 import { GUN_MODELS, GUN_ORDER, GUNS, type AmmoKind, type GunId } from './data/defs';
 import { FLOORS, forceZone, themeFor } from './data/themes';
-import { ARC_CD, FLARE_CD, Game, type GameEvent, type GameInput } from './game/game';
+import { ARC_CD, FLARE_CD, Game, PICK_GUN, type GameEvent, type GameInput } from './game/game';
 import type { Player } from './game/player';
 import { TD_GUN_Y, TD_WALL_H, TopDown } from './game/topdown';
 import { Input, loadSettings, type Settings } from './input/input';
@@ -31,6 +31,7 @@ import {
   type WorldAtlas,
 } from './render/assets';
 import { Cast } from './render/cast';
+import { gunNode, gunPickup, kioskModel } from './render/gunkit';
 import { Renderer, type Quality } from './render/renderer';
 import { PROP_TEX } from './world/props';
 import { Hud } from './ui/hud';
@@ -85,7 +86,7 @@ const takeSeed = () => {
   return s;
 };
 
-type State = 'boot' | 'title' | 'loading' | 'play' | 'pause' | 'implant' | 'over';
+type State = 'boot' | 'title' | 'loading' | 'play' | 'pause' | 'implant' | 'over' | 'market';
 let state: State = 'boot';
 let game: Game | null = null;
 let liftT = -1;
@@ -185,7 +186,23 @@ async function boot() {
     renderer.setSpritePages([...atlas.pages, ...td.pages]);
     if (!(DEBUG && params.has('drawn'))) {
       const cast = new Cast(renderer.U);
+      // every gun without a hand-made model gets one built in code, hung on Rin's right hand
+      cast.beforeRig = (kind, root) => {
+        if (kind !== 'rin') return;
+        const hand = root.getObjectByName('rin_hand_R');
+        if (!hand) return;
+        for (const g of GUN_ORDER) {
+          const node = gunNode(g);
+          if (node) hand.add(node);
+        }
+      };
       await cast.load(`${BASE}models/`, [...CAST_MODELS, ...PICKUP_MODELS]);
+      for (const [pk, g] of Object.entries(PICK_GUN)) {
+        if (cast.has('pk_' + pk)) continue;
+        const root = gunPickup('pk_' + pk, g);
+        if (root) cast.addTemplate('pk_' + pk, root);
+      }
+      cast.addTemplate('mk_kiosk', kioskModel('mk_kiosk'));
       renderer.setCast(cast);
     }
     tick('CAST');
@@ -195,6 +212,7 @@ async function boot() {
   layout();
   hud.onReload = () => input.queue('KeyR');
   hud.onGun = (i) => input.pickGun(GUN_ORDER[i]);
+  hud.onMarket = () => input.queue('Market');
   hud.onPause = () => pause();
   for (const g of GUN_MODELS) {
     if (g === 'hornet' || TOPDOWN) continue;
@@ -416,6 +434,9 @@ function onEvent(e: GameEvent) {
       audio.setMusic('', 2.5);
       radio.clear();
       break;
+    case 'market':
+      openMarket();
+      break;
     case 'radio':
       radio.say(e.line, e.delay, e.ttl);
       break;
@@ -429,6 +450,31 @@ function onEvent(e: GameEvent) {
       audio.setMusic('title', 3);
       break;
   }
+}
+
+function openMarket() {
+  const g = game!;
+  if (state !== 'play') return;
+  state = 'market';
+  input.setEnabled(false);
+  input.unlock();
+  hud?.show(false);
+  audio.play('door_open', undefined, undefined, 0.6);
+  const view = () => ({ credits: g.player.credits, ...g.marketOffers() });
+  screens.market(
+    view(),
+    (id, sell) => {
+      const msg = g.marketDeal(id, sell);
+      const ok = !msg.startsWith('!');
+      audio.play(ok ? (sell ? 'pick_ammo' : 'pick_weapon') : 'empty', undefined, undefined, 0.8);
+      screens.refreshMarket(view(), ok ? msg : msg.slice(1), ok);
+      paintedPause = false;
+    },
+    () => {
+      input.lock();
+      beginPlay();
+    },
+  );
 }
 
 function toImplant() {
@@ -456,7 +502,7 @@ function tick(dt: number, raw: number) {
   if (state === 'play' || state === 'over' || state === 'implant') radio.update(dt);
   const g = game;
   if (!g || state !== 'play') {
-    if (g && (state === 'pause' || state === 'implant' || state === 'over') && !paintedPause) {
+    if (g && (state === 'pause' || state === 'implant' || state === 'over' || state === 'market') && !paintedPause) {
       paintedPause = true;
       draw(g);
     }

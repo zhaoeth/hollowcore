@@ -1842,6 +1842,19 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
   } else {
     putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper', 'wMortar', 'wFlamer', 'wCrossbow'] as PickupKind[]));
   }
+  // black-market kiosk in the arrival room, a few steps from the lift, facing into the room
+  let market: FloorPlan['market'];
+  {
+    const lx = (startLift.q % W) + 0.5 + startLift.nx * 3;
+    const lz = Math.floor(startLift.q / W) + 0.5 + startLift.nz * 3;
+    const cs = free(startRoom, 0).sort((a, b) => Math.hypot((a % W) + 0.5 - lx, Math.floor(a / W) + 0.5 - lz) - Math.hypot((b % W) + 0.5 - lx, Math.floor(b / W) + 0.5 - lz));
+    const q = cs.find((c) => Math.hypot((c % W) + 0.5 - lx, Math.floor(c / W) + 0.5 - lz) > 1.2) ?? cs[0];
+    if (q !== undefined) {
+      const [x, z] = center(q, 0);
+      taken[q] = 1;
+      market = { x, z, yaw: Math.atan2(startRoom.cx - x, startRoom.cz - z) };
+    }
+  }
 
   for (const lift of [exitLift, startLift]) {
     const x = ((lift.q % W) + 0.5) * CELL;
@@ -1880,6 +1893,7 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
     decals,
     props,
     pickups,
+    market,
     start: { x: sx, z: sz, yaw: Math.atan2(-startLift.nx, -startLift.nz) },
     exit: { x: ex, z: ez, room: exitRoom.id },
     boss,

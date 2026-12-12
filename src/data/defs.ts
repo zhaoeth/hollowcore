@@ -211,3 +211,19 @@ export const IMPLANTS: ImplantDef[] = [
   { id: 'servo', name: 'KINETIC SERVOS', text: 'Move 12% faster. Rolls go farther.' },
   { id: 'scav', name: 'SCAVENGER', text: 'Ammo and health pickups give 50% more.' },
 ];
+
+/** Black-market prices in credits (¤). Guns sell back for half. */
+export const GUN_PRICE: Record<GunId, number> = {
+  hornet: 0, viper: 80, wasp: 100, kestrel: 120, uzi: 130, hawk: 200, osprey: 260, crossbow: 180, breaker: 180,
+  tempest: 380, lance: 320, laser: 280, flamer: 240, paint: 60, thumper: 300, mortar: 360, comet: 420,
+};
+/** One ammo pack on the black market: how many rounds and what it costs. */
+export const AMMO_PACK: Record<Exclude<AmmoKind, 'none'>, { n: number; price: number; name: string }> = {
+  bullets: { n: 60, price: 20, name: 'BULLETS' },
+  shells: { n: 12, price: 25, name: 'SHELLS' },
+  cells: { n: 8, price: 35, name: 'CELLS' },
+  grenades: { n: 6, price: 40, name: 'GRENADES' },
+  rockets: { n: 3, price: 45, name: 'ROCKETS' },
+  bolts: { n: 10, price: 25, name: 'BOLTS' },
+  fuel: { n: 100, price: 25, name: 'FUEL' },
+};
