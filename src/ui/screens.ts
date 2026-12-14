@@ -4,10 +4,23 @@ import { saveSettings, type Settings } from '../input/input';
 
 export type ScreenId = 'loading' | 'title' | 'pause' | 'settings' | 'howto' | 'implant' | 'dead' | 'won' | 'market';
 
+export interface MarketRow {
+  id: string;
+  name: string;
+  kind: string;
+  price: number;
+  ok: boolean;
+  tag?: string;
+  sec?: string;
+  sw?: [number, number, number] | 'rainbow';
+}
+export type MarketTab = 'buy' | 'sell' | 'upgrade' | 'style';
 export interface MarketView {
   credits: number;
-  buy: { id: string; name: string; kind: string; price: number; ok: boolean }[];
-  sell: { id: string; name: string; kind: string; price: number; ok: boolean }[];
+  buy: MarketRow[];
+  sell: MarketRow[];
+  upgrade: MarketRow[];
+  style: MarketRow[];
 }
 
 const h = (html: string) => {
@@ -89,7 +102,7 @@ export class Screens {
     this.add(
       'market',
       `<div class="screen" id="market"><h2 class="head">BLACK MARKET</h2><div class="mkwallet">¤ <b>0</b></div>
-        <div class="mkcols"><div class="mkcol"><div class="mkh">BUY</div><div class="mklist mkbuy"></div></div><div class="mkcol"><div class="mkh">SELL <small>HALF PRICE</small></div><div class="mklist mksell"></div></div></div>
+        <div class="mktabs"></div><div class="mklist"></div>
         <div class="mkmsg"></div><div class="menu">${btn('LEAVE', 'mk_leave')}</div></div>`,
     );
     this.add('settings', `<div class="screen" id="settings"><h2 class="head">SETTINGS</h2><div class="settings"></div><div class="menu">${btn('BACK', 'back')}</div></div>`);
@@ -289,15 +302,10 @@ export class Screens {
     const items = this.items();
     if (!items.length) return;
     if (this.current === 'market' && dx) {
-      const el = this.get('market');
-      const buy = Array.from(el.querySelectorAll('.mkbuy .btn'));
-      const sell = Array.from(el.querySelectorAll('.mksell .btn'));
-      const cur = items[this.focus];
-      const inBuy = buy.indexOf(cur);
-      const inSell = sell.indexOf(cur);
-      const to = dx > 0 && inBuy >= 0 && sell.length ? sell[Math.min(inBuy, sell.length - 1)] : dx < 0 && inSell >= 0 && buy.length ? buy[Math.min(inSell, buy.length - 1)] : null;
-      if (!to) return;
-      this.focus = items.indexOf(to as HTMLElement);
+      const order: MarketTab[] = ['buy', 'sell', 'upgrade', 'style'];
+      this.onSound('ui_tap');
+      this.setTab(order[(order.indexOf(this.mkTab) + (dx > 0 ? 1 : 3)) % 4]);
+      return;
     } else if (this.current === 'implant') {
       const d = dx || dy;
       this.focus = (this.focus + d + items.length) % items.length;
@@ -332,13 +340,17 @@ export class Screens {
 
   private mkDeal: ((id: string, sell: boolean) => void) | null = null;
   private mkLeave: (() => void) | null = null;
+  private mkTab: MarketTab = 'buy';
+  private mkView: MarketView | null = null;
 
   /** Open the black market. */
   market(v: MarketView, deal: (id: string, sell: boolean) => void, leave: () => void) {
     this.mkDeal = deal;
     this.mkLeave = leave;
+    this.mkTab = 'buy';
     this.fillMarket(v, '');
     this.show('market');
+    this.focusFirstRow();
   }
 
   /** Redraw the black market after a deal, keeping the highlighted row. */
@@ -349,16 +361,46 @@ export class Screens {
     this.paint();
   }
 
+  private focusFirstRow() {
+    const items = this.items();
+    const first = items.findIndex((e) => e.classList.contains('mkrow'));
+    this.focus = first >= 0 ? first : 0;
+    this.paint();
+  }
+
+  private setTab(t: MarketTab) {
+    if (!this.mkView || t === this.mkTab) return;
+    this.mkTab = t;
+    this.fillMarket(this.mkView, '');
+    this.focusFirstRow();
+  }
+
   private fillMarket(v: MarketView, msg: string, good = true) {
+    this.mkView = v;
     const el = this.get('market');
     (el.querySelector('.mkwallet b') as HTMLElement).textContent = String(v.credits);
-    const row = (o: MarketView['buy'][number], side: 'buy' | 'sell') =>
-      `<div class="btn mkrow${o.ok ? '' : ' no'}" data-act="mk:${side}:${o.id}"><span class="mkn">${o.name}<small>${o.kind}</small></span><span class="mkp">${side === 'sell' ? '+' : ''}¤${o.price}</span></div>`;
-    (el.querySelector('.mkbuy') as HTMLElement).innerHTML = v.buy.map((o) => row(o, 'buy')).join('') || '<div class="mkempty">SOLD OUT</div>';
-    (el.querySelector('.mksell') as HTMLElement).innerHTML = v.sell.map((o) => row(o, 'sell')).join('') || '<div class="mkempty">NOTHING TO SELL</div>';
+    const tabs: [MarketTab, string][] = [
+      ['buy', 'BUY'],
+      ['sell', 'SELL'],
+      ['upgrade', 'UPGRADE'],
+      ['style', 'SKINS'],
+    ];
+    (el.querySelector('.mktabs') as HTMLElement).innerHTML = tabs.map(([t, n]) => `<div class="btn mktab${t === this.mkTab ? ' on' : ''}" data-act="mktab:${t}">${n}</div>`).join('');
+    const side = this.mkTab === 'sell' ? 'sell' : 'buy';
+    const sw = (r: MarketRow) =>
+      !r.sw ? '' : r.sw === 'rainbow' ? '<b class="mksw rainbow"></b>' : `<b class="mksw" style="background:rgb(${r.sw.map((c) => Math.round(Math.min(1, c) * 255)).join(',')})"></b>`;
+    const row = (r: MarketRow) =>
+      (r.sec ? `<div class="mksec">${r.sec}</div>` : '') +
+      `<div class="btn mkrow${r.ok ? '' : ' no'}" data-act="mk:${side}:${r.id}">${sw(r)}<span class="mkn">${r.name}<small>${r.kind}</small></span><span class="mkp">${
+        r.tag ? `<em>${r.tag}</em>` : `${side === 'sell' ? '+' : ''}¤${r.price}`
+      }</span></div>`;
+    const rows = v[this.mkTab];
+    const empty = { buy: 'SOLD OUT', sell: 'NOTHING TO SELL', upgrade: 'NO GUNS TO UPGRADE', style: '' }[this.mkTab];
+    (el.querySelector('.mklist') as HTMLElement).innerHTML = rows.map(row).join('') || `<div class="mkempty">${empty}</div>`;
     const m = el.querySelector('.mkmsg') as HTMLElement;
-    m.textContent = msg;
+    m.textContent = msg || (this.mkTab === 'sell' ? 'GUNS SELL FOR HALF WHAT YOU PAID' : this.mkTab === 'upgrade' ? 'EACH LEVEL: +20% DAMAGE, +20% MAGAZINE, 10% FASTER RELOAD' : this.mkTab === 'style' ? 'SKINS STAY UNLOCKED ON THIS DEVICE' : '');
     m.classList.toggle('bad', !good);
+    m.classList.toggle('hint', !msg);
   }
 
   private pickCard(i: number) {
@@ -369,6 +411,11 @@ export class Screens {
   private choose(b: HTMLElement) {
     const act = b.dataset.act;
     if (!act) return;
+    if (act.startsWith('mktab:')) {
+      this.onSound('ui_tap');
+      this.setTab(act.slice(6) as MarketTab);
+      return;
+    }
     if (act.startsWith('mk:')) {
       const [, side, ...rest] = act.split(':');
       this.mkDeal?.(rest.join(':'), side === 'sell');

@@ -1,7 +1,7 @@
 import type { EnemyKind } from '../world/types';
 
 export type GunId =
-  | 'hornet' | 'viper' | 'wasp' | 'kestrel' | 'uzi' | 'hawk' | 'osprey' | 'crossbow' | 'breaker' | 'tempest'
+  | 'hornet' | 'viper' | 'wasp' | 'kestrel' | 'uzi' | 'hawk' | 'burst' | 'osprey' | 'crossbow' | 'breaker' | 'tempest'
   | 'lance' | 'laser' | 'flamer' | 'paint' | 'thumper' | 'mortar' | 'comet';
 /** The four guns that have their own 3D model; every other gun borrows one of them. */
 export type GunModel = 'hornet' | 'kestrel' | 'breaker' | 'lance';
@@ -50,6 +50,9 @@ export interface GunDef {
   spin?: number;
   /** play the shot sound at most this often (for very fast guns) */
   sndGap?: number;
+  /** shots per trigger pull (burst rifle), fired burstGap seconds apart */
+  burst?: number;
+  burstGap?: number;
   /** number key (1–7) of the gun's group; pressing it again picks the next gun in the group */
   slot: number;
 }
@@ -74,6 +77,10 @@ export const GUNS: Record<GunId, GunDef> = {
   hawk: {
     id: 'hawk', name: 'HAWK', type: 'ASSAULT RIFLE', model: 'kestrel', slot: 3, ammo: 'bullets', mag: 30, rate: 0.11, damage: 16, pellets: 1, spread: 0.016, reload: 1.6,
     auto: true, kick: 0.6, sound: 'kestrel', pitch: 0.78, reloadSound: 'reload_big', fireAnim: 0.2, tracer: [1.0, 0.86, 0.55], maxAmmo: 320,
+  },
+  burst: {
+    id: 'burst', name: 'TALON', type: 'BURST RIFLE', model: 'kestrel', slot: 3, ammo: 'bullets', mag: 24, rate: 0.4, damage: 19, pellets: 1, spread: 0.01, reload: 1.7,
+    burst: 3, burstGap: 0.065, auto: true, kick: 0.5, sound: 'kestrel', pitch: 0.9, reloadSound: 'reload_big', fireAnim: 0.16, tracer: [0.6, 0.95, 1.0], maxAmmo: 320,
   },
   osprey: {
     id: 'osprey', name: 'OSPREY', type: 'SNIPER RIFLE', model: 'lance', slot: 3, ammo: 'bullets', mag: 5, rate: 1.1, damage: 110, pellets: 1, spread: 0, reload: 2.0, pierce: true,
@@ -131,7 +138,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 };
 export const GUN_ORDER: GunId[] = [
-  'hornet', 'viper', 'wasp', 'kestrel', 'uzi', 'hawk', 'osprey', 'crossbow', 'breaker', 'tempest',
+  'hornet', 'viper', 'wasp', 'kestrel', 'uzi', 'hawk', 'burst', 'osprey', 'crossbow', 'breaker', 'tempest',
   'lance', 'laser', 'flamer', 'paint', 'thumper', 'mortar', 'comet',
 ];
 /** Number key shown for each gun of GUN_ORDER: its group, 1–7. */
@@ -214,7 +221,7 @@ export const IMPLANTS: ImplantDef[] = [
 
 /** Black-market prices in credits (¤). Guns sell back for half. */
 export const GUN_PRICE: Record<GunId, number> = {
-  hornet: 0, viper: 80, wasp: 100, kestrel: 120, uzi: 130, hawk: 200, osprey: 260, crossbow: 180, breaker: 180,
+  hornet: 0, viper: 80, wasp: 100, kestrel: 120, uzi: 130, hawk: 200, burst: 220, osprey: 260, crossbow: 180, breaker: 180,
   tempest: 380, lance: 320, laser: 280, flamer: 240, paint: 60, thumper: 300, mortar: 360, comet: 420,
 };
 /** One ammo pack on the black market: how many rounds and what it costs. */
@@ -227,3 +234,78 @@ export const AMMO_PACK: Record<Exclude<AmmoKind, 'none'>, { n: number; price: nu
   bolts: { n: 10, price: 25, name: 'BOLTS' },
   fuel: { n: 100, price: 25, name: 'FUEL' },
 };
+
+// ---- Which guns work best on which monsters ------------------------------
+
+export type FoeClass = 'swarm' | 'flyer' | 'soldier' | 'armored' | 'boss';
+export const FOE_CLASS: Record<EnemyKind, FoeClass> = {
+  skitter: 'swarm', tick: 'swarm', gnat: 'flyer', kite: 'flyer',
+  warden: 'soldier', doll: 'soldier', lancer: 'soldier', auger: 'soldier',
+  sentry: 'armored', bulwark: 'armored', ox: 'armored', ram: 'armored', spindle: 'armored', mortar: 'armored',
+  matriarch: 'boss', brood: 'boss',
+};
+export const FOE_CLASS_NAME: Record<FoeClass, string> = { swarm: 'SWARMERS', flyer: 'FLYERS', soldier: 'SOLDIERS', armored: 'ARMORED', boss: 'BOSSES' };
+/** Damage ×1.5 against these. */
+export const STRONG_VS: Record<GunId, FoeClass[]> = {
+  hornet: ['soldier'], viper: ['soldier', 'armored'], wasp: ['swarm'], kestrel: ['soldier', 'swarm'], uzi: ['swarm'],
+  hawk: ['soldier', 'flyer'], burst: ['flyer', 'soldier'], osprey: ['armored', 'flyer'], crossbow: ['flyer', 'boss'],
+  breaker: ['swarm', 'soldier'], tempest: ['swarm', 'flyer'], lance: ['armored', 'boss'], laser: ['flyer', 'armored'],
+  flamer: ['swarm', 'soldier'], paint: ['flyer'], thumper: ['swarm', 'armored'], mortar: ['armored', 'swarm'], comet: ['boss', 'armored'],
+};
+/** Damage ×0.65 against these. */
+export const WEAK_VS: Partial<Record<GunId, FoeClass[]>> = {
+  hornet: ['armored'], wasp: ['armored'], kestrel: ['armored'], uzi: ['armored'], tempest: ['armored'], flamer: ['armored', 'flyer'],
+  paint: ['armored', 'boss'], breaker: ['flyer'], mortar: ['flyer'], thumper: ['flyer'], osprey: ['swarm'],
+};
+/** Damage multiplier of a gun against a monster: 1.5 strong, 0.65 weak, 1 otherwise. */
+export function gunVs(g: GunId, kind: EnemyKind): number {
+  const c = FOE_CLASS[kind];
+  if (STRONG_VS[g].includes(c)) return 1.5;
+  if (WEAK_VS[g]?.includes(c)) return 0.65;
+  return 1;
+}
+
+// ---- Weapon upgrades ----------------------------------------------------
+
+/** Each level: +20% damage, +20% magazine, 10% faster reload. */
+export const MAX_UPGRADE = 3;
+export const UPGRADE_NAME = ['', 'MK II', 'MK III', 'MK IV'];
+export function upgradePrice(g: GunId, lvl: number): number {
+  const base = Math.max(80, GUN_PRICE[g]);
+  return Math.round((base * [0.5, 0.8, 1.2][lvl]) / 5) * 5;
+}
+
+// ---- Skins ----------------------------------------------------------------
+
+export interface SkinDef {
+  id: string;
+  name: string;
+  price: number;
+  /** colour (linear-ish 0–1) */
+  col: [number, number, number];
+  /** player skins: hair colour */
+  hair?: [number, number, number];
+  /** gun skins: shiny metal finish */
+  metal?: boolean;
+  /** gun skins: colours cycle */
+  rainbow?: boolean;
+}
+export const GUN_SKINS: SkinDef[] = [
+  { id: 'none', name: 'FACTORY', price: 0, col: [0, 0, 0] },
+  { id: 'pink', name: 'BUBBLEGUM', price: 100, col: [1.0, 0.42, 0.72] },
+  { id: 'toxic', name: 'TOXIC', price: 120, col: [0.45, 1.0, 0.12] },
+  { id: 'ice', name: 'ICE', price: 140, col: [0.55, 0.88, 1.0], metal: true },
+  { id: 'dragon', name: 'DRAGON RED', price: 160, col: [0.95, 0.1, 0.06] },
+  { id: 'chrome', name: 'CHROME', price: 220, col: [0.85, 0.88, 0.92], metal: true },
+  { id: 'gold', name: 'SOLID GOLD', price: 320, col: [1.0, 0.74, 0.22], metal: true },
+  { id: 'rainbow', name: 'RAINBOW', price: 450, col: [1, 1, 1], rainbow: true },
+];
+export const BODY_SKINS: SkinDef[] = [
+  { id: 'none', name: 'STANDARD ISSUE', price: 0, col: [0, 0, 0] },
+  { id: 'jungle', name: 'JUNGLE CAMO', price: 150, col: [0.22, 0.42, 0.12] },
+  { id: 'crimson', name: 'CRIMSON', price: 180, col: [0.62, 0.05, 0.08], hair: [0.95, 0.25, 0.2] },
+  { id: 'arctic', name: 'ARCTIC', price: 200, col: [0.78, 0.86, 0.95], hair: [0.6, 0.85, 1.0] },
+  { id: 'royal', name: 'ROYAL', price: 240, col: [0.36, 0.1, 0.62], hair: [1.0, 0.82, 0.3] },
+  { id: 'neon', name: 'NEON RUNNER', price: 260, col: [0.0, 0.62, 0.56], hair: [1.0, 0.42, 0.82] },
+  { id: 'shadow', name: 'SHADOW', price: 300, col: [0.05, 0.05, 0.08], hair: [0.12, 0.12, 0.15] },
+];

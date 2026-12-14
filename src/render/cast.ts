@@ -9,7 +9,9 @@ const CAST_VERT = `
 #include <common>
 #include <skinning_pars_vertex>
 attribute vec3 inkNormal;
+attribute float part;
 uniform float uInkW;
+varying float vPart;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec4 vCol;
@@ -24,6 +26,7 @@ void main() {
   #include <skinning_vertex>
   vec4 wp = modelMatrix * vec4(transformed, 1.0);
   vWorld = wp.xyz;
+  vPart = part;
   vNormal = normalize(mat3(modelMatrix) * objectNormal);
 #ifdef USE_COLOR_ALPHA
   vCol = color;
@@ -46,6 +49,13 @@ uniform float uMinLight;
 uniform float uGain;
 uniform float uDead;
 uniform float uCut;
+// skins: rgb + on (a > 0.5); gun a > 1.5 = rainbow; uSkinGun2.x > 0.5 = metal finish
+uniform vec4 uSkinGun;
+uniform vec4 uSkinGun2;
+uniform vec4 uSkinCloth;
+uniform vec4 uSkinHair;
+uniform float uSkinT;
+varying float vPart;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec4 vCol;
@@ -58,8 +68,24 @@ void main() {
     return;
   }
   vec3 alb = vCol.rgb * (1.0 - 0.22 * uDead);
+  float flag = vCol.a;
+  // part: 0 head, 1 body, 2 gun (rin only; everything else is 0 and skins are off)
+  if (flag > 0.25) {
+    float lum = dot(vCol.rgb, vec3(0.3, 0.59, 0.11));
+    float sat = max(vCol.r, max(vCol.g, vCol.b)) - min(vCol.r, min(vCol.g, vCol.b));
+    if (vPart > 1.5 && uSkinGun.a > 0.5) {
+      vec3 c = uSkinGun.rgb;
+      if (uSkinGun.a > 1.5) c = 0.55 + 0.45 * cos(6.2832 * (uSkinT * 0.35 + (vWorld.x + vWorld.z) * 1.4 + vec3(0.0, 0.33, 0.67)));
+      alb = c * (0.28 + lum * 2.1);
+      if (uSkinGun2.x > 0.5) flag = 0.5;
+    } else if (vPart > 0.5 && vPart < 1.5 && uSkinCloth.a > 0.5 && lum < 0.36 && sat < 0.08) {
+      alb = uSkinCloth.rgb * (0.3 + lum * 2.6);
+    } else if (vPart < 0.5 && uSkinHair.a > 0.5 && flag > 0.92 && flag < 0.98) {
+      alb = uSkinHair.rgb * (0.35 + lum * 0.9);
+    }
+  }
   vec3 col = alb;
-  if (vCol.a <= 0.25) col = mix(col, vec3(0.09, 0.085, 0.1), uDead * 0.85);
+  if (flag <= 0.25) col = mix(col, vec3(0.09, 0.085, 0.1), uDead * 0.85);
   else {
     vec3 N = normalize(vNormal);
     vec4 lm = texture(uLight, vWorld.xz / uLmSize);
@@ -67,10 +93,10 @@ void main() {
     vec3 light = max(band(lm.rgb * 1.15 * mix(uShadowK, 1.0, sh) + uAmbient * 1.2), vec3(uMinLight)) * uGain;
     float lit = smoothstep(-0.03, 0.05, dot(N, uKey)) * smoothstep(0.35, 0.65, sh);
     col = alb * light * mix(vec3(0.46, 0.46, 0.6), vec3(1.0), lit);
-    if (vCol.a < 0.9) {
+    if (flag < 0.9) {
       vec3 V = normalize(cameraPosition - vWorld);
       float sp = dot(N, normalize(uKey + V));
-      bool metal = vCol.a < 0.6;
+      bool metal = flag < 0.6;
       col += step(metal ? 0.955 : 0.985, sp) * lit * light * (metal ? 0.6 : 0.3);
     }
     col += alb * dynLight(vWorld, N, 0.0);
@@ -323,10 +349,27 @@ export class Cast {
     return new THREE.ShaderMaterial({
       vertexShader: CAST_VERT,
       fragmentShader: PAINT_FRAG,
-      uniforms: { ...this.U, uKey: { value: KEY }, uFlash: { value: 0 }, uDead: { value: 0 }, uCut: { value: 1e4 }, uMinLight: { value: 0.5 }, uGain: { value: 1.05 }, uInkW: { value: 0 } },
+      uniforms: {
+        ...this.U,
+        uKey: { value: KEY },
+        uFlash: { value: 0 },
+        uDead: { value: 0 },
+        uCut: { value: 1e4 },
+        uMinLight: { value: 0.5 },
+        uGain: { value: 1.05 },
+        uInkW: { value: 0 },
+        uSkinGun: { value: new THREE.Vector4() },
+        uSkinGun2: { value: new THREE.Vector4() },
+        uSkinCloth: { value: new THREE.Vector4() },
+        uSkinHair: { value: new THREE.Vector4() },
+        uSkinT: { value: 0 },
+      },
       vertexColors: true,
     });
   }
+
+  /** Bones of rin's model that are guns (for gun skins), filled in by the game. */
+  gunBones = new Set<string>();
 
   private rig(kind: string, root: THREE.Object3D): THREE.Object3D {
     root.updateMatrixWorld(true);
@@ -363,7 +406,9 @@ export class Cast {
           rgba[i * 4 + 3] = c.itemSize > 3 ? c.getW(i) : 1;
         }
         g.setAttribute('color', new THREE.Float32BufferAttribute(rgba, 4));
-        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
+        const part = kind !== 'rin' ? 0 : this.gunBones.has(bone.name) ? 2 : bone.name === 'head' ? 0 : 1;
+        g.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'part'].includes(k)) g.deleteAttribute(k);
         geos.push(g);
       }
       for (const ch of [...node.children]) walk(ch, bone);

@@ -187,6 +187,7 @@ async function boot() {
     if (!(DEBUG && params.has('drawn'))) {
       const cast = new Cast(renderer.U);
       // every gun without a hand-made model gets one built in code, hung on Rin's right hand
+      for (const g of [...GUN_MODELS, ...GUN_ORDER]) cast.gunBones.add(g);
       cast.beforeRig = (kind, root) => {
         if (kind !== 'rin') return;
         const hand = root.getObjectByName('rin_hand_R');

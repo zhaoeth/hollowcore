@@ -4,6 +4,7 @@ import type { FrameView, Renderer } from '../render/renderer';
 import type { Anim, Frame } from '../render/sprites';
 import { GUN_MODELS, GUN_ORDER, GUNS, type GunId, type GunModel } from '../data/defs';
 import { GUN_LOOKS } from '../render/gunkit';
+import { skins } from './skins';
 
 const GUN_BONES: string[] = [...new Set<string>([...GUN_MODELS, ...GUN_ORDER])];
 /** Muzzle point of a gun in hand space: its own model's, or the original model's it is held like. */
@@ -471,6 +472,15 @@ export class TopDown {
       const bone = a.bone[p.gun] ? p.gun : shown;
       for (const k of GUN_BONES) a.bone[k]?.scale.setScalar(k === bone ? 1 : 0);
       this.gunBone = bone;
+      const gs = skins.equipped('gun');
+      const bs = skins.equipped('body');
+      const u = a.paint.uniforms;
+      u.uSkinGun.value.set(gs.col[0], gs.col[1], gs.col[2], gs.id === 'none' ? 0 : gs.rainbow ? 2 : 1);
+      u.uSkinGun2.value.x = gs.metal ? 1 : 0;
+      u.uSkinCloth.value.set(bs.col[0], bs.col[1], bs.col[2], bs.id === 'none' ? 0 : 1);
+      const hair = bs.hair ?? [0, 0, 0];
+      u.uSkinHair.value.set(hair[0], hair[1], hair[2], bs.hair ? 1 : 0);
+      u.uSkinT.value = performance.now() / 1000;
       this.muz = a.bone[p.gun] ? muzzleOf(p.gun) : HOLD[shown].m;
       a.group.updateMatrixWorld(true);
       const vp = p.viewPose();

@@ -1829,6 +1829,7 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
     putGun(room(0), 'wHawk');
     putGun(room(2), 'wThumper');
     putGun(room(1), 'wCrossbow');
+    putGun(room(0), 'wBurst');
     putGun(room(3), 'wFlamer');
   } else if (depth === 3) {
     putGun(supply, 'wLance');
@@ -1840,7 +1841,7 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
     putGun(room(1), 'wThumper');
     putGun(room(2), 'wMortar');
   } else {
-    putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper', 'wMortar', 'wFlamer', 'wCrossbow'] as PickupKind[]));
+    putGun(supply, rng.pick(['wComet', 'wTempest', 'wOsprey', 'wThumper', 'wMortar', 'wFlamer', 'wCrossbow', 'wBurst'] as PickupKind[]));
   }
   // black-market kiosk in the arrival room, a few steps from the lift, facing into the room
   let market: FloorPlan['market'];

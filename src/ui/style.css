@@ -390,6 +390,20 @@ body.touch .skills {
   font-size: calc(var(--u) * 0.95);
   letter-spacing: 0.22em;
 }
+.arms .vs {
+  font-family: var(--mono);
+  font-size: calc(var(--u) * 0.55);
+  letter-spacing: 0.08em;
+  color: var(--gdim);
+  text-align: right;
+  margin-top: 1px;
+}
+.arms .vs.good {
+  color: #ffd36a;
+}
+.arms .vs.bad {
+  color: #ff7a6a;
+}
 .arms .ammo {
   display: flex;
   justify-content: flex-end;
@@ -1830,37 +1844,62 @@ body.upright .screen:not(#title) {
   margin: 6px 0 14px;
   letter-spacing: 0.1em;
 }
-#market .mkcols {
+#market .mktabs {
   display: flex;
-  gap: 22px;
-  width: min(940px, 94vw);
-  max-height: 58vh;
+  gap: 6px;
+  margin-bottom: 10px;
+  width: min(760px, 94vw);
 }
-#market .mkcol {
+#market .mktab {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-#market .mkh {
-  font-family: var(--sans);
-  font-weight: 700;
-  letter-spacing: 0.35em;
+  justify-content: center;
+  padding: 8px 6px;
   font-size: 13px;
-  color: var(--gdim);
-  margin-bottom: 8px;
+  letter-spacing: 0.3em;
 }
-#market .mkh small {
-  letter-spacing: 0.15em;
-  margin-left: 8px;
-  opacity: 0.7;
+#market .mktab.on {
+  background: rgba(60, 255, 160, 0.18);
+  border-color: #3cffa0;
+  color: #b8ffd8;
 }
 #market .mklist {
+  width: min(760px, 94vw);
+  max-height: 52vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding-right: 4px;
+}
+#market .mksec {
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  font-size: 11px;
+  color: var(--gdim);
+  margin: 8px 0 2px;
+}
+#market .mksw {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin-right: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+#market .mksw.rainbow {
+  background: linear-gradient(135deg, #ff4d6d, #ffb84d, #f4ff4d, #4dff88, #4dc3ff, #b84dff);
+}
+#market .mkrow .mkn {
+  flex: 1;
+}
+#market .mkrow .mkp em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #3cffa0;
+}
+#market .mkmsg.hint {
+  color: var(--gdim);
 }
 #market .mkrow {
   padding: 8px 14px;
@@ -1898,11 +1937,4 @@ body.upright .screen:not(#title) {
 }
 #market .mkmsg.bad {
   color: #ff7a6a;
-}
-@media (max-width: 700px) {
-  #market .mkcols {
-    flex-direction: column;
-    max-height: 64vh;
-    overflow-y: auto;
-  }
 }

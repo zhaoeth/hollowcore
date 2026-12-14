@@ -1,4 +1,4 @@
-import { GUN_KEYS, GUN_ORDER, GUNS } from '../data/defs';
+import { FOE_CLASS, FOE_CLASS_NAME, GUN_KEYS, GUN_ORDER, GUNS, STRONG_VS, UPGRADE_NAME, gunVs } from '../data/defs';
 import { FLOORS } from '../data/themes';
 import { ARC_CD, FLARE_CD, PICK_TEXT, type Game, type GameEvent } from '../game/game';
 import type { Faces } from '../render/assets';
@@ -12,7 +12,7 @@ const h = (html: string) => {
 };
 
 const SHORT: Record<string, string> = {
-  hornet: 'HRN', viper: 'VPR', wasp: 'WSP', kestrel: 'KST', uzi: 'UZI', hawk: 'HWK', osprey: 'OSP', crossbow: 'XBW', breaker: 'BRK',
+  hornet: 'HRN', viper: 'VPR', wasp: 'WSP', kestrel: 'KST', uzi: 'UZI', hawk: 'HWK', burst: 'TLN', osprey: 'OSP', crossbow: 'XBW', breaker: 'BRK',
   tempest: 'TMP', lance: 'LNC', laser: 'LSR', flamer: 'FLM', paint: 'PNT', thumper: 'THM', mortar: 'MRT', comet: 'CMT',
 };
 const BOOST_CSS: Record<string, string> = { pRapid: '#ffc14d', pSpread: '#7dff9a', pVolt: '#7fd8ff', pBlaze: '#ff6a3d' };
@@ -71,6 +71,7 @@ export class Hud {
         <div class="panel arms">
           <div class="boost"><span class="tag bn"></span><div class="bt"><i></i></div></div>
           <div class="gun"><span class="idx">01</span><span class="name">HORNET</span></div>
+          <div class="vs"></div>
           <div class="ammo"><span class="num mag">12</span><span class="num res">∞</span></div>
           <div class="reloading"></div>
           <div class="chips"></div>
@@ -106,6 +107,7 @@ export class Hud {
       arms: q('.arms'),
       gunIdx: q('.arms .gun .idx'),
       gunName: q('.arms .gun .name'),
+      vs: q('.arms .vs'),
       mag: q('.arms .mag'),
       res: q('.arms .res'),
       reloading: q('.arms .reloading'),
@@ -303,7 +305,15 @@ export class Hud {
     }
     const gd = GUNS[p.gun];
     el.gunIdx.textContent = String(GUN_ORDER.indexOf(p.gun) + 1).padStart(2, '0');
-    el.gunName.textContent = gd.name;
+    const gname = gd.name + (p.gunLvl[p.gun] ? ' ' + UPGRADE_NAME[p.gunLvl[p.gun]] : '');
+    if (el.gunName.textContent !== gname) el.gunName.textContent = gname;
+    // matchup: against the monster being aimed at, or what this gun is good against
+    const aimed = g.target && g.target.alive ? g.target : null;
+    const vs = aimed ? gunVs(p.gun, aimed.kind) : 1;
+    const vsText = aimed && vs > 1 ? `▲ EFFECTIVE VS ${FOE_CLASS_NAME[FOE_CLASS[aimed.kind]]}` : aimed && vs < 1 ? `▼ WEAK VS ${FOE_CLASS_NAME[FOE_CLASS[aimed.kind]]}` : 'STRONG VS ' + STRONG_VS[p.gun].map((c) => FOE_CLASS_NAME[c]).join(' · ');
+    if (el.vs.textContent !== vsText) el.vs.textContent = vsText;
+    el.vs.classList.toggle('good', vs > 1);
+    el.vs.classList.toggle('bad', vs < 1);
     el.mag.textContent = String(p.mag[p.gun]);
     const res = p.reserve(p.gun);
     el.res.textContent = res === Infinity ? '∞' : String(res);

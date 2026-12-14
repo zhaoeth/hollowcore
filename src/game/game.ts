@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Rng, hashSeed } from '../core/rng';
-import { AMMO_PACK, DEBRIS, FOES, GUN_KEYS, GUN_ORDER, GUN_PRICE, GUNS, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
+import { AMMO_PACK, BODY_SKINS, DEBRIS, FOE_CLASS_NAME, FOES, STRONG_VS, GUN_KEYS, GUN_ORDER, GUN_PRICE, GUN_SKINS, GUNS, MAX_UPGRADE, UPGRADE_NAME, gunVs, upgradePrice, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
 import { FLOORS, isBossFloor, themeFor, type Theme } from '../data/themes';
 import { generateFloor } from '../gen/dungeon';
 import type { GunView, WorldAtlas } from '../render/assets';
@@ -14,6 +14,7 @@ import { Bullets, BULLET_COLORS, LANE, paced, type Bullet, type BulletSpec, type
 import { Foe, tierOf, type FoeWorld } from './foes';
 import { Breakage } from './breakage';
 import { CRACKS, CRATER, FIRE, Fx, SMOKE } from './fx';
+import { skins, type SkinSlot } from './skins';
 import { Hazards } from './hazards';
 import { FlowField } from './nav';
 import { EYE, Player, type MoveInput } from './player';
@@ -40,7 +41,7 @@ export interface GameInput extends MoveInput {
 
 export type GameEvent =
   | { type: 'banner'; title: string; tone: 'alert' | 'ok' | 'info'; sub?: string }
-  | { type: 'hit'; kill: boolean }
+  | { type: 'hit'; kill: boolean; eff?: number }
   | { type: 'hurt'; dir: number; dmg: number }
   | { type: 'pickup'; text: string }
   | { type: 'lift' }
@@ -94,6 +95,7 @@ export const PICK_TEXT: Record<PickupKind, string> = {
   wThumper: 'THUMPER',
   wComet: 'COMET',
   wUzi: 'MAMBA',
+  wBurst: 'TALON',
   wCrossbow: 'QUILL',
   wLaser: 'PRISM',
   wFlamer: 'DRAGON',
@@ -110,7 +112,7 @@ export const PICK_TEXT: Record<PickupKind, string> = {
 /** Which gun each weapon pickup gives. */
 export const PICK_GUN: Partial<Record<PickupKind, GunId>> = {
   wKestrel: 'kestrel', wBreaker: 'breaker', wLance: 'lance', wViper: 'viper', wWasp: 'wasp', wHawk: 'hawk',
-  wOsprey: 'osprey', wTempest: 'tempest', wThumper: 'thumper', wComet: 'comet', wUzi: 'uzi', wCrossbow: 'crossbow',
+  wOsprey: 'osprey', wTempest: 'tempest', wThumper: 'thumper', wComet: 'comet', wUzi: 'uzi', wBurst: 'burst', wCrossbow: 'crossbow',
   wLaser: 'laser', wFlamer: 'flamer', wPaint: 'paint', wMortar: 'mortar',
 };
 /** Pickups without a 3D model of their own borrow one. */
@@ -134,10 +136,18 @@ export interface MarketOffer {
   price: number;
   /** can be bought / sold right now */
   ok: boolean;
+  /** small label on the right instead of a price (OWNED, ON, MAX) */
+  tag?: string;
+  /** section heading shown above this row */
+  sec?: string;
+  /** colour swatch for skins */
+  sw?: [number, number, number] | 'rainbow';
 }
 
 interface Round {
   kind: ProjDef['kind'];
+  /** gun that fired it (for monster matchups) */
+  gun: GunId;
   /** enemies a flame has already scorched */
   hit?: Set<Foe>;
   col?: [number, number, number];
@@ -212,6 +222,8 @@ export const OD_MAX = 8;
 
 export interface BlastOpts {
   r: number;
+  /** player gun that caused it (for monster matchups) */
+  gun?: GunId;
   dmg: number;
   rin?: number;
   fire?: boolean;
@@ -267,6 +279,9 @@ export class Game implements FoeWorld {
   market: { x: number; z: number; yaw: number } | null = null;
   /** Rin is standing at the kiosk */
   nearMarket = false;
+  /** gun of the shot being fired, and the best matchup it hit (1.5 strong, 0.65 weak) */
+  private shotGun: GunId = 'hornet';
+  private shotEff = 1;
   readonly flares: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number }[] = [];
   chain = 0;
   chainT = 0;
@@ -684,7 +699,20 @@ export class Game implements FoeWorld {
         if (want && p.spin < 1) this.sfxGap('spindle_spin', p.x, p.z, 0.55, 0.5);
         p.spin = clamp(p.spin + (want ? dt / spinUp : -dt / (spinUp * 1.6)), 0, 1);
       } else p.spin = 0;
-      if (can && trigger && !rolling && (!spinUp || p.spin >= 1 || p.mag[p.gun] <= 0)) this.tryFire(inp.assist);
+      if (p.burstLeft > 0) {
+        p.burstT -= dt;
+        if (p.burstT <= 0) {
+          const bd = GUNS[p.gun];
+          if (bd.burst && p.mag[p.gun] > 0 && p.gunState === 'ready' && !rolling) {
+            this.inBurst = true;
+            this.tryFire(inp.assist);
+            this.inBurst = false;
+            p.burstLeft--;
+            p.burstT = bd.burstGap ?? 0.07;
+          } else p.burstLeft = 0;
+        }
+      }
+      if (can && trigger && !rolling && p.burstLeft <= 0 && (!spinUp || p.spin >= 1 || p.mag[p.gun] <= 0)) this.tryFire(inp.assist);
       if (!rolling) {
         if (inp.arc && this.arcCd <= 0) this.castArc();
         if (inp.flare && this.flareCd <= 0) this.throwFlare();
@@ -886,10 +914,14 @@ export class Game implements FoeWorld {
     out.z = -Math.cos(yaw) * Math.cos(pitch);
   }
 
+  private inBurst = false;
+
   private tryFire(assist: number) {
     const p = this.player;
     const g = p.gun;
     const def = GUNS[g];
+    this.shotGun = g;
+    this.shotEff = 1;
     if (p.mag[g] <= 0) {
       if (p.reserve(g) > 0) {
         p.startReload((n, v) => this.sfx(n, undefined, undefined, v));
@@ -905,6 +937,10 @@ export class Game implements FoeWorld {
     }
     if (this.boost !== 'pRapid') p.mag[g]--;
     p.fireCd = p.fireRate(g) * (this.boost === 'pRapid' ? 0.55 : 1);
+    if (def.burst && !this.inBurst) {
+      p.burstLeft = def.burst - 1;
+      p.burstT = def.burstGap ?? 0.07;
+    }
     p.fireT = 0;
     p.fireDur = def.fireAnim;
     p.kick = def.kick;
@@ -950,7 +986,7 @@ export class Game implements FoeWorld {
       this.wakeOnShot();
       return;
     }
-    const dmgK = 1 + 0.18 * p.imp('target');
+    const dmgK = (1 + 0.18 * p.imp('target')) * p.dmgMul(g);
     let anyHit = false;
     let killed = false;
     const fan = this.boost === 'pSpread';
@@ -990,7 +1026,7 @@ export class Game implements FoeWorld {
     }
     if (anyHit) {
       this.stats.hits++;
-      this.events.push({ type: 'hit', kill: killed });
+      this.events.push({ type: 'hit', kill: killed, eff: this.shotEff });
       this.near(killed ? 'kill_confirm' : 'hit_tick', killed ? 0.9 : 0.8);
     }
     this.wakeOnShot();
@@ -1006,12 +1042,19 @@ export class Game implements FoeWorld {
     }
   }
 
+  /** Show a matchup on a monster: gold sparks when the gun is strong against it, grey when it shrugs it off. */
+  private matchupSpark(f: Foe, vs: number) {
+    const y = this.td ? 0.9 : f.cy;
+    if (vs > 1) this.fx.sparks(f.x, y, f.z, 0, 1, 0, 5, 4, 1.3, [2.4, 1.8, 0.3]);
+    else this.fx.sparks(f.x, y, f.z, 0, 1, 0, 3, 2.5, 0.7, [0.5, 0.5, 0.55]);
+  }
+
   /** Fire a projectile: lobbed (grenade, mortar) to the aim point, or straight (rocket, bolt, flame, paint). */
   private launch(def: GunDef, mx: number, my: number, mz: number, dir: { x: number; y: number; z: number }) {
     const p = this.player;
     const pr = def.proj!;
-    const dmg = pr.dmg * (1 + 0.18 * p.imp('target'));
-    const base = { r: pr.r, dmg, t: 0, x: mx, y: my, z: mz };
+    const dmg = pr.dmg * (1 + 0.18 * p.imp('target')) * p.dmgMul(def.id);
+    const base = { r: pr.r, dmg, t: 0, x: mx, y: my, z: mz, gun: def.id };
     if (pr.kind !== 'grenade' && pr.kind !== 'mortar') {
       let { x: dx, y: dy, z: dz } = dir;
       if (def.spread) {
@@ -1135,6 +1178,10 @@ export class Game implements FoeWorld {
       const hz = oz + dz * t;
       let d = dmg;
       if (g === 'breaker') d *= clamp(1.25 - t / 16, 0.45, 1);
+      const vs = gunVs(this.shotGun, f.kind);
+      d *= vs;
+      if (Math.abs(vs - 1) > Math.abs(this.shotEff - 1)) this.shotEff = vs;
+      if (vs !== 1 && pellet === 0 && Math.random() < 0.5) this.matchupSpark(f, vs);
       const shielded = !pierce && f.shields(dx, dz);
       if (shielded) {
         d *= 0.08;
@@ -1449,7 +1496,9 @@ export class Game implements FoeWorld {
         const reach = o.r + f.radius * 0.6;
         if (d > reach) continue;
         const l = d || 1;
-        if (f.damage(this, o.dmg * (1 - (d / reach) * 0.5), dx / l, dz / l)) this.onKill(f, true);
+        const vs = o.gun ? gunVs(o.gun, f.kind) : 1;
+        if (o.gun && vs !== 1) this.matchupSpark(f, vs);
+        if (f.damage(this, o.dmg * vs * (1 - (d / reach) * 0.5), dx / l, dz / l)) this.onKill(f, true);
       }
     }
     if (o.rin && p.alive && Math.hypot(p.x - x, p.z - z) < o.r * 0.85) this.hurtPlayer(o.rin, x, z);
@@ -1791,7 +1840,9 @@ export class Game implements FoeWorld {
       }
       if (struck && k === 'flame') {
         b.hit!.add(struck);
-        if (struck.damage(this, b.dmg, b.vx * 0.02, b.vz * 0.02)) this.onKill(struck, true);
+        const vs = gunVs(b.gun, struck.kind);
+        if (vs !== 1 && Math.random() < 0.15) this.matchupSpark(struck, vs);
+        if (struck.damage(this, b.dmg * vs, b.vx * 0.02, b.vz * 0.02)) this.onKill(struck, true);
         else if (Math.random() < 0.18) this.fx.burn(struck.x, struck.z, 0.7, 1.4, true);
         struck = null;
       }
@@ -1814,18 +1865,20 @@ export class Game implements FoeWorld {
       this.rounds.splice(i, 1);
       if (k === 'grenade' || k === 'mortar' || k === 'rocket') {
         const big = k !== 'grenade';
-        this.blast(b.x, Math.max(0.35, Math.min(b.y, 1.2)), b.z, { r: b.r, dmg: b.dmg, burn: big ? 1.5 : 0, burnFoes: true, props: big ? 260 : 200, shake: big ? 0.02 : 0.012, sound: 'explode_big' });
+        this.blast(b.x, Math.max(0.35, Math.min(b.y, 1.2)), b.z, { gun: b.gun, r: b.r, dmg: b.dmg, burn: big ? 1.5 : 0, burnFoes: true, props: big ? 260 : 200, shake: big ? 0.02 : 0.012, sound: 'explode_big' });
       } else if (k === 'bolt') {
         if (struck) {
           const l = Math.hypot(b.vx, b.vz) || 1;
-          if (struck.damage(this, b.dmg, b.vx / l, b.vz / l)) this.onKill(struck, true);
+          const vs = gunVs(b.gun, struck.kind);
+          if (vs !== 1) this.matchupSpark(struck, vs);
+          if (struck.damage(this, b.dmg * vs, b.vx / l, b.vz / l)) this.onKill(struck, true);
           this.sfx('hit_robot', b.x, b.z, 0.8);
         } else this.sfx('hit_wall', b.x, b.z, 0.5);
         this.fx.sparks(b.x, b.y, b.z, -b.vx, 0, -b.vz, 4, 5, 1.2, [1.4, 1.6, 1.0]);
       } else if (k === 'paint') {
         const c = b.col!;
         if (struck) {
-          if (struck.damage(this, b.dmg, 0, 0)) this.onKill(struck, true);
+          if (struck.damage(this, b.dmg * gunVs(b.gun, struck.kind), 0, 0)) this.onKill(struck, true);
           else struck.stun(0.45);
         }
         this.fx.sparks(b.x, b.y, b.z, -b.vx, 0.3, -b.vz, 9, 4, 2.2, c);
@@ -2205,21 +2258,38 @@ export class Game implements FoeWorld {
     this.tryLift(room.id === this.plan.exit.room);
   }
 
-  /** What the black market offers right now. */
-  marketOffers(): { buy: MarketOffer[]; sell: MarketOffer[] } {
+  /** What a gun sells for: half its price, plus a bit back for upgrades bought on it. */
+  private sellValue(g: GunId) {
+    let paid = GUN_PRICE[g];
+    for (let l = 0; l < this.player.gunLvl[g]; l++) paid += upgradePrice(g, l);
+    return Math.floor(paid / 2);
+  }
+
+  /** What the black market offers right now, by tab. */
+  marketOffers(): { buy: MarketOffer[]; sell: MarketOffer[]; upgrade: MarketOffer[]; style: MarketOffer[] } {
     const p = this.player;
     const buy: MarketOffer[] = [];
     const sell: MarketOffer[] = [];
+    const upgrade: MarketOffer[] = [];
+    const style: MarketOffer[] = [];
     const ammoKinds = new Set<Exclude<AmmoKind, 'none'>>();
+    const vsText = (g: GunId) => 'STRONG VS ' + STRONG_VS[g].map((c) => FOE_CLASS_NAME[c]).join(', ');
     for (const g of GUN_ORDER) {
       const d = GUNS[g];
       if (d.ammo !== 'none' && p.guns.has(g)) ammoKinds.add(d.ammo);
+      const lvl = p.gunLvl[g];
+      if (p.guns.has(g)) {
+        if (lvl < MAX_UPGRADE) {
+          const price = upgradePrice(g, lvl);
+          upgrade.push({ id: 'up:' + g, name: `${d.name} → ${UPGRADE_NAME[lvl + 1]}`, kind: '+20% DAMAGE · +20% MAG · FASTER RELOAD', price, ok: p.credits >= price });
+        } else upgrade.push({ id: 'up:' + g, name: `${d.name} ${UPGRADE_NAME[lvl]}`, kind: 'FULLY UPGRADED', price: 0, ok: false, tag: 'MAX' });
+      }
       if (g === 'hornet') continue;
       const price = GUN_PRICE[g];
-      if (!p.guns.has(g)) buy.push({ id: 'gun:' + g, name: d.name, kind: d.type, price, ok: p.credits >= price });
-      else sell.push({ id: 'gun:' + g, name: d.name, kind: d.type, price: Math.floor(price / 2), ok: true });
+      if (!p.guns.has(g)) buy.push({ id: 'gun:' + g, name: d.name, kind: `${d.type} · ${vsText(g)}`, price, ok: p.credits >= price, sec: buy.length ? undefined : 'GUNS' });
+      else sell.push({ id: 'gun:' + g, name: d.name + (lvl ? ' ' + UPGRADE_NAME[lvl] : ''), kind: d.type, price: this.sellValue(g), ok: true });
     }
-    buy.push({ id: 'heal', name: 'MED KIT', kind: '+40 HEALTH', price: 35, ok: p.credits >= 35 && p.hp < p.maxHp });
+    buy.push({ id: 'heal', name: 'MED KIT', kind: '+40 HEALTH', price: 35, ok: p.credits >= 35 && p.hp < p.maxHp, sec: 'GEAR' });
     buy.push({ id: 'armor', name: 'ARMOR PLATE', kind: '+40 ARMOR', price: 40, ok: p.credits >= 40 && p.armor < 100 });
     for (const k of ammoKinds) {
       const pack = AMMO_PACK[k];
@@ -2230,7 +2300,18 @@ export class Game implements FoeWorld {
       const pack = AMMO_PACK[k];
       if (p.ammo[k] >= pack.n) sell.push({ id: 'ammo:' + k, name: pack.name, kind: `AMMO ×${pack.n} · YOU HAVE ${p.ammo[k]}`, price: Math.floor(pack.price / 2), ok: true });
     }
-    return { buy, sell };
+    const skinRows = (slot: SkinSlot, list: typeof GUN_SKINS, sec: string) =>
+      list.forEach((s, i) => {
+        const owned = skins.owns(slot, s.id);
+        const on = skins.equipped(slot).id === s.id;
+        style.push({
+          id: `skin:${slot}:${s.id}`, name: s.name, kind: on ? 'EQUIPPED' : owned ? 'OWNED · PICK TO WEAR' : slot === 'gun' ? 'GUN SKIN · ALL GUNS' : 'OUTFIT FOR RIN',
+          price: owned ? 0 : s.price, ok: !on && (owned || p.credits >= s.price), tag: on ? 'ON' : owned ? 'OWNED' : undefined, sec: i ? undefined : sec, sw: s.rainbow ? 'rainbow' : s.id === 'none' ? undefined : s.col,
+        });
+      });
+    skinRows('gun', GUN_SKINS, 'GUN SKINS · KEPT FOREVER');
+    skinRows('body', BODY_SKINS, 'RIN OUTFITS · KEPT FOREVER');
+    return { buy, sell, upgrade, style };
   }
 
   /** Buy (sell = false) or sell an offer; returns the line to show (starting with '!' when it could not be done). */
@@ -2250,7 +2331,8 @@ export class Game implements FoeWorld {
           p.gun = p.bestWithAmmo();
           p.gunState = 'ready';
         }
-        p.credits += Math.floor(GUN_PRICE[g] / 2);
+        p.credits += this.sellValue(g);
+        p.gunLvl[g] = 0;
         return `SOLD ${d.name}`;
       }
       if (p.guns.has(g)) return '!YOU ALREADY HAVE IT';
@@ -2277,6 +2359,32 @@ export class Game implements FoeWorld {
       p.credits -= pack.price;
       p.ammo[k] = Math.min(max, p.ammo[k] + pack.n);
       return `BOUGHT ${pack.n} ${pack.name}`;
+    }
+    if (what === 'up' && !sell) {
+      const g = arg as GunId;
+      const lvl = p.gunLvl[g];
+      if (!p.guns.has(g)) return '!BUY THE GUN FIRST';
+      if (lvl >= MAX_UPGRADE) return '!FULLY UPGRADED';
+      const price = upgradePrice(g, lvl);
+      if (p.credits < price) return poor;
+      p.credits -= price;
+      p.gunLvl[g] = lvl + 1;
+      p.mag[g] = p.magSize(g);
+      return `${GUNS[g].name} IS NOW ${UPGRADE_NAME[lvl + 1]}`;
+    }
+    if (what === 'skin' && !sell) {
+      const slot = arg as SkinSlot;
+      const sid = id.split(':')[2];
+      const def = (slot === 'gun' ? GUN_SKINS : BODY_SKINS).find((s) => s.id === sid);
+      if (!def) return "!CAN'T DO THAT";
+      if (skins.equipped(slot).id === sid) return '!ALREADY WEARING IT';
+      if (!skins.owns(slot, sid)) {
+        if (p.credits < def.price) return poor;
+        p.credits -= def.price;
+        skins.unlock(slot, sid);
+      }
+      skins.equip(slot, sid);
+      return `${def.name} ON`;
     }
     if (sell) return "!CAN'T SELL THAT";
     if (what === 'heal') {
@@ -2454,6 +2562,7 @@ export class Game implements FoeWorld {
         case 'wThumper':
         case 'wComet':
         case 'wUzi':
+        case 'wBurst':
         case 'wCrossbow':
         case 'wLaser':
         case 'wFlamer':

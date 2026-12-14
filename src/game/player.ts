@@ -55,6 +55,11 @@ export class Player {
   spin = 0;
   /** black-market money (¤) */
   credits = 0;
+  /** upgrade level of each gun, 0–3 (bought at the black market) */
+  gunLvl = Object.fromEntries(GUN_ORDER.map((g) => [g, 0])) as Record<GunId, number>;
+  /** burst rifle: shots still to fire in this burst, and time to the next */
+  burstLeft = 0;
+  burstT = 0;
   gunState: GunState = 'ready';
   gunT = 0;
   fireCd = 0;
@@ -89,11 +94,16 @@ export class Player {
   }
 
   magSize(g: GunId) {
-    return Math.round(GUNS[g].mag * (1 + 0.4 * this.imp('mags')));
+    return Math.round(GUNS[g].mag * (1 + 0.4 * this.imp('mags')) * (1 + 0.2 * this.gunLvl[g]));
   }
 
   reloadTime(g: GunId) {
-    return GUNS[g].reload * Math.pow(0.8, this.imp('cycler'));
+    return GUNS[g].reload * Math.pow(0.8, this.imp('cycler')) * Math.pow(0.9, this.gunLvl[g]);
+  }
+
+  /** damage multiplier from upgrades */
+  dmgMul(g: GunId) {
+    return 1 + 0.2 * this.gunLvl[g];
   }
 
   fireRate(g: GunId) {
@@ -205,6 +215,7 @@ export class Player {
   selectGun(g: GunId) {
     if (!this.guns.has(g) || (g === this.gun && !this.switchTo) || this.switchTo === g) return;
     this.switchTo = g;
+    this.burstLeft = 0;
     if (this.gunState !== 'lower') {
       this.gunState = 'lower';
       this.gunT = 0;
