@@ -343,7 +343,7 @@ export class Hud {
     if (big) {
       const k = Math.max(0, big.hp / big.maxHp);
       el.bossFill.style.width = `${k * 100}%`;
-      el.bossName.textContent = bossOn ? (g.depth >= FLOORS ? 'THE MATRIARCH' : 'MATRIARCH ECHO') : `CHAMPION  ${big.kind.toUpperCase()}`;
+      el.bossName.textContent = bossOn ? (g.depth >= FLOORS ? 'THE MATRIARCH' : 'MATRIARCH ECHO') : big.title || `CHAMPION  ${big.kind.toUpperCase()}`;
       el.bossPct.textContent = `${Math.ceil(k * 100)}%`;
     }
     if (this.radioT > 0) {

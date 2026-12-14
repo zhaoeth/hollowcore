@@ -1,4 +1,5 @@
 import { Rng, hashSeed } from '../core/rng';
+import { LAIR_BOSSES } from '../data/defs';
 import { isBossFloor, themeFor, type RoomStyle, type Theme } from '../data/themes';
 import { propFoot, propKit, propLight, type Foot } from '../world/props';
 import { TEMPLATES, variants } from './templates';
@@ -131,9 +132,11 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
   const tplOf: number[] = [];
   const objectiveWanted = boss ? 'boss' : objectiveFor(seed, depth);
   const wantVault = rng.chance(depth === 1 ? 0.6 : 0.85);
+  // an optional boss lair on every floor that has no boss of its own
+  const wantLair = !isBossFloor(depth);
   const target = Math.min(13, 7 + Math.ceil(depth * 0.8));
   // two of a floor's rooms are side rooms hung off the rest afterwards: somewhere to rest, and a vault
-  const mainTarget = target - 1 - (wantVault ? 1 : 0);
+  const mainTarget = target - 1 - (wantVault ? 1 : 0) - (wantLair ? 1 : 0);
   const fits = (x: number, z: number, w: number, h: number) => {
     if (x < 2 || z < 2 || x + w > W - 2 || z + h > H - 2) return false;
     for (const r of rooms) {
@@ -314,13 +317,13 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
 
   // the side rooms: each hangs off one room by one door, so going in is the player's choice
   const mainRooms = rooms.slice();
-  const annex = (far: boolean): Room | null => {
+  const annex = (far: boolean, big = false): Room | null => {
     const dist = hopsFrom(startRoom.id);
     const hosts = mainRooms.filter((r) => r.kind === 'combat' && (!far || dist[r.id] >= 2));
     rng.shuffle(hosts);
     for (const host of hosts) {
-      const w = rng.int(5, 6);
-      const h = rng.int(5, 6);
+      const w = big ? rng.int(7, 8) : rng.int(5, 6);
+      const h = big ? rng.int(7, 8) : rng.int(5, 6);
       const at = beside(host, w, h);
       if (!at) continue;
       const r = addRoom(at[0], at[1], w, h, 'combat');
@@ -333,6 +336,8 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
   if (restRoom) restRoom.kind = 'loot';
   const vaultRoom = wantVault ? annex(true) : null;
   if (vaultRoom) vaultRoom.role = 'vault';
+  const lairRoom = wantLair ? (annex(true, true) ?? annex(false, true) ?? annex(true, false) ?? annex(false, false)) : null;
+  if (lairRoom) lairRoom.role = 'lair';
 
   for (const r of rooms) {
     for (let z = r.z; z < r.z + r.h; z++) {
@@ -552,7 +557,7 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
   // neighbours are joined besides, so the floor has loops and little of it is walked twice. These are only
   // worth having short, so one that would have to wind is left out.
   {
-    const special = (r: Room) => r.kind === 'boss' || r === restRoom || r === vaultRoom || (r === startRoom && degree(r.id) === 1);
+    const special = (r: Room) => r.kind === 'boss' || r === restRoom || r === vaultRoom || r === lairRoom || (r === startRoom && degree(r.id) === 1);
     const pairs: { a: number; b: number; g: number }[] = [];
     for (let a = 0; a < n; a++) {
       for (let b = a + 1; b < n; b++) {
@@ -1724,6 +1729,16 @@ function tryFloor(s: number, seed: number, depth: number): FloorPlan | null {
     if (r.role === 'holdout' || r.role === 'generator') {
       // they keep coming until the machine is done: three packs, which the game sends round and round
       for (let w = 0; w < 3; w++) r.waves.push(fillWave(budget * 0.42 + depth * 0.2, rng.shuffle(spawnCells.slice()), elite));
+      continue;
+    }
+    if (r.role === 'lair') {
+      // one huge named monster in the middle, with a little company
+      // bosses that only just became possible at this depth are likelier, so later floors bring new faces
+      const pick = LAIR_BOSSES.map((b, i) => [b, i] as const).filter(([b]) => b.minDepth <= depth);
+      const [, li] = rng.weighted(pick, pick.map(([b]) => 1 + b.minDepth * 0.8));
+      const wave = fillWave(budget * 0.3 + depth * 0.15, rng.shuffle(spawnable(r).slice()), 0);
+      wave.unshift({ kind: LAIR_BOSSES[li].kind, x: r.cx, z: r.cz, lord: li });
+      r.waves.push(wave);
       continue;
     }
     if (r.role === 'vault') {

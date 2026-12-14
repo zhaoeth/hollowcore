@@ -395,6 +395,7 @@ export class TopDown {
     a.group.rotation.set(0, Math.PI / 2 - f.face, 0);
     a.group.scale.setScalar(this.modelScale * f.scale * (1 + f.punch * f.punch * 0.05));
     a.paint.uniforms.uFlash.value = f.flash * f.flash * (f.kind === 'matriarch' ? 0.32 : 0.9);
+    if (f.tint) a.paint.uniforms.uTint.value.set(f.tint[0], f.tint[1], f.tint[2], 1);
     a.group.updateMatrixWorld(true);
     if (f.kind === 'warden') this.poseWarden(a, f, t);
     else if (f.kind === 'skitter') this.poseSkitter(a, t + f.x * 0.37);

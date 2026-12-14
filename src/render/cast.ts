@@ -55,6 +55,8 @@ uniform vec4 uSkinGun2;
 uniform vec4 uSkinCloth;
 uniform vec4 uSkinHair;
 uniform float uSkinT;
+// lair bosses: colour multiplier (rgb) and how much (a)
+uniform vec4 uTint;
 varying float vPart;
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -84,6 +86,7 @@ void main() {
       alb = uSkinHair.rgb * (0.35 + lum * 0.9);
     }
   }
+  if (uTint.a > 0.0 && flag > 0.25) alb = mix(alb, alb * uTint.rgb * 1.6 + uTint.rgb * 0.06, uTint.a);
   vec3 col = alb;
   if (flag <= 0.25) col = mix(col, vec3(0.09, 0.085, 0.1), uDead * 0.85);
   else {
@@ -294,6 +297,7 @@ export class Cast {
     a.group.visible = true;
     a.reset();
     a.paint.uniforms.uFlash.value = 0;
+    a.paint.uniforms.uTint.value.set(0, 0, 0, 0);
     a.paint.uniforms.uDead.value = 0;
     a.cut(Infinity);
     if (a.xray) a.xray.visible = true;
@@ -363,6 +367,7 @@ export class Cast {
         uSkinCloth: { value: new THREE.Vector4() },
         uSkinHair: { value: new THREE.Vector4() },
         uSkinT: { value: 0 },
+        uTint: { value: new THREE.Vector4() },
       },
       vertexColors: true,
     });

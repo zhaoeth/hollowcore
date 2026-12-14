@@ -309,3 +309,27 @@ export const BODY_SKINS: SkinDef[] = [
   { id: 'neon', name: 'NEON RUNNER', price: 260, col: [0.0, 0.62, 0.56], hair: [1.0, 0.42, 0.82] },
   { id: 'shadow', name: 'SHADOW', price: 300, col: [0.05, 0.05, 0.08], hair: [0.12, 0.12, 0.15] },
 ];
+
+// ---- Optional bosses ------------------------------------------------------
+
+/** A lair boss: a side room off the main path guarded by one huge, named monster. Never needed to finish a floor. */
+export interface LairBoss {
+  kind: EnemyKind;
+  title: string;
+  /** health multiplier over the normal monster */
+  hp: number;
+  scale: number;
+  /** colour it is painted (multiplies its own colours) */
+  tint: [number, number, number];
+  minDepth: number;
+}
+export const LAIR_BOSSES: LairBoss[] = [
+  { kind: 'ox', title: 'IRON TITAN', hp: 6, scale: 1.5, tint: [1.25, 0.62, 0.25], minDepth: 1 },
+  { kind: 'bulwark', title: 'WARLORD VEX', hp: 7, scale: 1.6, tint: [1.3, 0.3, 0.28], minDepth: 1 },
+  { kind: 'kite', title: 'SKY TYRANT', hp: 16, scale: 2.0, tint: [0.55, 0.8, 1.4], minDepth: 1 },
+  { kind: 'doll', title: 'THE PUPPETEER', hp: 11, scale: 1.8, tint: [1.35, 0.6, 1.1], minDepth: 2 },
+  { kind: 'ram', title: 'GOLIATH', hp: 8, scale: 1.55, tint: [0.75, 1.3, 0.35], minDepth: 2 },
+  { kind: 'spindle', title: 'THE HIVEMIND', hp: 7, scale: 1.6, tint: [1.2, 0.45, 1.3], minDepth: 2 },
+  { kind: 'auger', title: 'THE DRILL KING', hp: 9, scale: 1.7, tint: [1.35, 1.1, 0.35], minDepth: 3 },
+  { kind: 'brood', title: 'QUEEN OF THE NEST', hp: 5, scale: 1.4, tint: [0.65, 1.35, 0.7], minDepth: 3 },
+];

@@ -28,6 +28,7 @@ Rolling makes you untouchable for a moment, so when you can't get out of the way
 - **Black market**: a neon kiosk stands by the lift at the start of every floor. Stand at it and press **B** (controller: D-pad ▲, touch: tap the prompt) to buy guns, ammo, med kits and armour, or sell guns and ammo for half price. Credits (¤) come from kills and cleared rooms.
 - **Market tabs**: BUY, SELL, UPGRADE (each gun to MK II, III and IV: +20% damage, +20% magazine and 10% faster reload per level) and SKINS (8 gun finishes including gold, chrome and rainbow, and 7 outfits for Rin; skins stay unlocked on the device).
 - **Matchups**: monsters come in five classes (swarmers, flyers, soldiers, armored, bosses). Each gun does ×1.5 damage to the classes it is strong against and ×0.65 to some it is weak against; gold sparks show an effective hit, grey ones a weak hit, and the gun panel shows the matchup for the monster under your aim.
+- **Optional boss lairs**: every floor without a boss of its own has a side room, marked red on the minimap, guarding a named giant: IRON TITAN, WARLORD VEX, SKY TYRANT, THE PUPPETEER, GOLIATH, THE HIVEMIND, THE DRILL KING or QUEEN OF THE NEST. You never have to go in. Beating one pays ¤250 plus ¤75 per floor, an implant cache, a gun you don't have yet and a boost.
 
 ## Run it locally
 

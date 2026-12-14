@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Rng, hashSeed } from '../core/rng';
-import { AMMO_PACK, BODY_SKINS, DEBRIS, FOE_CLASS_NAME, FOES, STRONG_VS, GUN_KEYS, GUN_ORDER, GUN_PRICE, GUN_SKINS, GUNS, MAX_UPGRADE, UPGRADE_NAME, gunVs, upgradePrice, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
+import { AMMO_PACK, BODY_SKINS, LAIR_BOSSES, DEBRIS, FOE_CLASS_NAME, FOES, STRONG_VS, GUN_KEYS, GUN_ORDER, GUN_PRICE, GUN_SKINS, GUNS, MAX_UPGRADE, UPGRADE_NAME, gunVs, upgradePrice, IMPLANTS, type AmmoKind, type GunDef, type GunId, type ProjDef, type ImplantDef } from '../data/defs';
 import { FLOORS, isBossFloor, themeFor, type Theme } from '../data/themes';
 import { generateFloor } from '../gen/dungeon';
 import type { GunView, WorldAtlas } from '../render/assets';
@@ -198,6 +198,7 @@ const ROLE_BANNER: Record<NonNullable<Room['role']>, [string, string]> = {
   vault: ['VAULT', 'ELITE GUARD  ·  IMPLANT CACHE'],
   gauntlet: ['GAUNTLET', 'SENTRY LINE'],
   courier: ['COURIER', 'IT RUNS  ·  IT HAS THE KEYCARD'],
+  lair: ['BOSS LAIR', 'OPTIONAL BOSS  ·  BIG REWARD'],
 };
 
 export type RoomEvent = '' | 'storm' | 'swarm' | 'champion' | 'blitz';
@@ -601,6 +602,7 @@ export class Game implements FoeWorld {
         for (const [x, z] of this.swarmAt(s.kind, s.x, s.z)) {
           const f = new Foe(s.kind, x, z, room.id, !!s.elite, depth);
           this.foes.push(f);
+          if (s.lord !== undefined) this.makeLord(f, s.lord);
           if (s.kind === 'matriarch') this.boss = f;
           if (s.courier) {
             f.courier = true;
@@ -1236,9 +1238,42 @@ export class Game implements FoeWorld {
     return { hit: struck, kill: killed };
   }
 
+  /** Turn a monster into a lair boss: huge, named, painted, with a health bar. */
+  private makeLord(f: Foe, i: number) {
+    const b = LAIR_BOSSES[i];
+    f.champion = true;
+    f.title = b.title;
+    f.tint = b.tint;
+    f.maxHp = f.hp = f.def.hp * b.hp * (1 + 0.18 * (this.depth - 1));
+    f.scale *= b.scale;
+  }
+
+  /** A lair boss is down: a pile of credits, a gun you don't have yet, and an implant cache. */
+  private lordDown(f: Foe) {
+    const p = this.player;
+    const bonus = 250 + 75 * this.depth;
+    p.credits += bonus;
+    this.score += 2500;
+    this.events.push({ type: 'banner', title: `${f.title} DEFEATED`, tone: 'ok', sub: `+¤${bonus}  ·  LOOT DROPPED` });
+    const missing = GUN_ORDER.filter((g) => !p.guns.has(g));
+    const gunPick = (Object.keys(PICK_GUN) as PickupKind[]).filter((k) => missing.includes(PICK_GUN[k]!));
+    const drop = (kind: PickupKind, dx: number, dz: number) => {
+      const x = f.x + dx;
+      const z = f.z + dz;
+      const ok = this.level.free(x, z, 0.3);
+      this.pickups.push({ kind, x: ok ? x : f.x, z: ok ? z : f.z, taken: false, t: Math.random() * 6 });
+    };
+    drop('cache', 0, 0);
+    if (gunPick.length) drop(gunPick[Math.floor(Math.random() * gunPick.length)], 1.3, 0.4);
+    else drop('ammoBullets', 1.3, 0.4);
+    this.dropBoost(f.x - 1.3, f.z - 0.4);
+  }
+
   private onKill(f: Foe, chained = false) {
     this.stats.kills++;
     const p = this.player;
+    if (f.title) this.lordDown(f);
+    if (f.title) this.fx.shake(0.02, 0.8);
     const big = f.kind === 'ox' || f.kind === 'spindle' || f.kind === 'matriarch' || f.elite || f.champion;
     if (this.time - this.stopAt > 0.3) {
       this.hitStop = big ? 0.075 : 0.045;
@@ -1420,6 +1455,8 @@ export class Game implements FoeWorld {
     const plan = this.plan;
     for (const room of plan.rooms) {
       if (room.role === 'generator' && room.state !== 'clear' && room.hold) out.push({ x: room.hold.x, z: room.hold.z, col: '#ffb54d' });
+      // optional boss lair: a red marker until its boss is beaten
+      if (room.role === 'lair' && room.state !== 'clear' && this.foes.some((f) => f.title && f.alive && f.room === room.id)) out.push({ x: room.cx, z: room.cz, col: '#ff3b5c' });
     }
     const c = this.courier;
     if (c && c.alive && !this.keycard) out.push(c.awake ? { x: c.x, z: c.z, col: '#f070ff' } : { x: plan.rooms[c.room].cx, z: plan.rooms[c.room].cz, col: '#f070ff' });
@@ -2202,6 +2239,7 @@ export class Game implements FoeWorld {
       }
       for (const [sx, sz] of this.swarmAt(s.kind, x, z)) {
         const f = new Foe(s.kind, sx, sz, room.id, !!s.elite, this.depth);
+        if (s.lord !== undefined) this.makeLord(f, s.lord);
         f.state = 'spawn';
         f.t = -made * 0.12;
         this.foes.push(f);

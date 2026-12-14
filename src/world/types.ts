@@ -19,7 +19,7 @@ export type RoomKind = 'start' | 'combat' | 'hall' | 'loot' | 'exit' | 'boss' | 
  * gauntlet: a long room lined with sentry guns;
  * courier: one of them carries the lift keycard, and runs.
  */
-export type RoomRole = 'holdout' | 'generator' | 'vault' | 'gauntlet' | 'courier';
+export type RoomRole = 'holdout' | 'generator' | 'vault' | 'gauntlet' | 'courier' | 'lair';
 
 /** What unlocks the lift on a floor, besides clearing the room it is in. */
 export type FloorObjective = 'lift' | 'generators' | 'keycard' | 'boss';
@@ -33,6 +33,8 @@ export interface Spawn {
   elite?: boolean;
   /** carries the lift keycard, and runs rather than fights */
   courier?: boolean;
+  /** a lair boss: index into LAIR_BOSSES */
+  lord?: number;
 }
 
 export interface Room {

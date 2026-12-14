@@ -115,6 +115,9 @@ export class Foe {
   phaseSummoned = -1;
   stunT = 0;
   champion = false;
+  /** lair boss: its name, and the colour it is painted */
+  title = '';
+  tint: [number, number, number] | null = null;
   /** carries the lift keycard: never fights, only runs */
   courier = false;
   spin = Math.random() * TAU;
